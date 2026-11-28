@@ -2,7 +2,7 @@ import { buildGanttRows, buildTimescale, computeScale, offsetOf } from '@/src/li
 import type { Milestone, Project, Task } from '@/src/types/project';
 
 const project = (over: Partial<Project> = {}): Project => ({ id: 'p1', name: 'Boiler', description: '', purpose: '', problem: '', objectives: '', successCriteria: '', sponsor: '', projectManager: '', startDate: '2026-03-01', targetDate: '2026-03-31', methodology: 'Hybrid', status: 'In Progress', priority: 'Medium', health: 'Healthy', createdAt: '', updatedAt: '', archived: false, ...over });
-const task = (over: Partial<Task> = {}): Task => ({ id: 't1', projectId: 'p1', title: 'Install', status: 'To Do', dueDate: '2026-03-10', completedAt: null, ...over });
+const task = (over: Partial<Task> = {}): Task => ({ id: 't1', projectId: 'p1', taskCode: 'T-001', wbsId: '1.1', title: 'Install', status: 'To Do', dueDate: '2026-03-10', completedAt: null, ...over });
 const milestone = (over: Partial<Milestone> = {}): Milestone => ({ id: 'm1', projectId: 'p1', name: 'Handover', targetDate: '2026-03-20', status: 'Planned', ...over });
 
 describe('gantt rows', () => {
@@ -20,6 +20,12 @@ describe('gantt rows', () => {
   it('derives summary dates from children when the project has none', () => {
     const rows = buildGanttRows([project({ startDate: null, targetDate: null })], [task()], [milestone()], '2026-03-05');
     expect([rows[0]?.start, rows[0]?.end]).toEqual(['2026-03-10', '2026-03-20']);
+  });
+  it('skips invalid stored dates so the schedule remains usable', () => {
+    const rows = buildGanttRows([project({ startDate: 'bad', targetDate: null })], [task({ dueDate: 'tomorrow' })], [], '2026-03-05');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.start).toBeNull();
+    expect(computeScale(rows, '2026-03-05').totalDays).toBe(15);
   });
   it('skips undated tasks', () => {
     expect(buildGanttRows([project()], [task({ dueDate: null })], [], '2026-03-05')).toHaveLength(1);
