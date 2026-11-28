@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, Text, TextInput, View } from 'react-native';
-import { Link, router } from 'expo-router';
+import { Link, router, useFocusEffect } from 'expo-router';
 import { Search } from 'lucide-react-native';
 import { Button, Card, HealthBadge, useTheme } from '@/components/ui';
 import { useProjectStore } from '@/src/stores/project-store';
@@ -10,10 +10,10 @@ export default function Projects() {
   const [search, setSearch] = useState('');
   const c = useTheme();
 
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     const timeout = setTimeout(() => { void load(search); }, search ? 250 : 0);
     return () => clearTimeout(timeout);
-  }, [load, search]);
+  }, [load, search]));
 
   return <FlatList
     contentInsetAdjustmentBehavior="automatic"

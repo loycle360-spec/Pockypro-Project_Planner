@@ -13,8 +13,8 @@ export const taskRepository = {
   async create(projectId: string, draft: TaskDraft): Promise<Task> {
     const db = await getDatabase();
     let task: Task | undefined;
-    await db.withTransactionAsync(async () => {
-      const sequence = await db.getFirstAsync<{ last_number: number }>(
+    await db.withExclusiveTransactionAsync(async (transaction) => {
+      const sequence = await transaction.getFirstAsync<{ last_number: number }>(
         `INSERT INTO task_sequences (project_id, last_number) VALUES (?, 1)
          ON CONFLICT(project_id) DO UPDATE SET last_number = last_number + 1
          RETURNING last_number`,
@@ -24,7 +24,7 @@ export const taskRepository = {
       const nextNumber = sequence.last_number;
       const newTask: Task = { id: id(), projectId, taskCode: `T-${String(nextNumber).padStart(3, '0')}`, wbsId: `1.${nextNumber}`, title: draft.title.trim(), status: 'To Do', dueDate: draft.dueDate, completedAt: null };
       task = newTask;
-      await db.runAsync('INSERT INTO tasks (id, project_id, task_code, wbs_id, title, status, due_date, completed_at) VALUES (?,?,?,?,?,?,?,?)', [newTask.id, newTask.projectId, newTask.taskCode, newTask.wbsId, newTask.title, newTask.status, newTask.dueDate, newTask.completedAt]);
+      await transaction.runAsync('INSERT INTO tasks (id, project_id, task_code, wbs_id, title, status, due_date, completed_at) VALUES (?,?,?,?,?,?,?,?)', [newTask.id, newTask.projectId, newTask.taskCode, newTask.wbsId, newTask.title, newTask.status, newTask.dueDate, newTask.completedAt]);
     });
     if (!task) throw new Error('Unable to create task.');
     return task;
