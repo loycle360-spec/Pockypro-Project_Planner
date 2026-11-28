@@ -1,6 +1,5 @@
 import { getDatabase } from '@/src/db/database';
 import { id } from '@/src/lib/id';
-import { isCriticalRisk } from '@/src/lib/project-health';
 import type { Risk, RiskDraft, RiskStatus } from '@/src/types/project';
 
 type Row = { id: string; project_id: string; risk: string; probability: number; impact: number; status: RiskStatus };
@@ -15,5 +14,4 @@ export const riskRepository = {
 
   async remove(riskId: string): Promise<void> { const db = await getDatabase(); await db.runAsync('DELETE FROM risks WHERE id = ?', [riskId]); },
 
-  async countCritical(projectId: string): Promise<number> { const db = await getDatabase(); const rows = await db.getAllAsync<Row>('SELECT * FROM risks WHERE project_id = ? AND status = ?', [projectId, 'Open']); return rows.filter((row) => isCriticalRisk(row.probability, row.impact)).length; },
 };
