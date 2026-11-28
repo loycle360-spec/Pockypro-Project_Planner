@@ -30,5 +30,12 @@ export async function getDatabase() {
     }
     await database.runAsync('INSERT INTO schema_migrations(version) VALUES (2)');
   }
+  const current = await database.getFirstAsync<{ version: number }>('SELECT MAX(version) AS version FROM schema_migrations');
+  if ((current?.version ?? 0) < 3) {
+    await database.execAsync(`CREATE TABLE IF NOT EXISTS schedules (id TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL, file_name TEXT NOT NULL, format TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS schedule_tasks (id TEXT PRIMARY KEY NOT NULL, schedule_id TEXT NOT NULL REFERENCES schedules(id) ON DELETE CASCADE, task_code TEXT NOT NULL, wbs_id TEXT NOT NULL, name TEXT NOT NULL, start_date TEXT, finish_date TEXT, duration_days INTEGER NOT NULL DEFAULT 1, progress INTEGER NOT NULL DEFAULT 0, notes TEXT NOT NULL DEFAULT '', outline_level INTEGER NOT NULL DEFAULT 0, is_milestone INTEGER NOT NULL DEFAULT 0);
+      CREATE TABLE IF NOT EXISTS schedule_dependencies (task_id TEXT NOT NULL REFERENCES schedule_tasks(id) ON DELETE CASCADE, depends_on_task_id TEXT NOT NULL REFERENCES schedule_tasks(id) ON DELETE CASCADE, dependency_type TEXT NOT NULL DEFAULT 'FS', lag_days INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(task_id, depends_on_task_id));
+      INSERT INTO schema_migrations(version) VALUES (3);`);
+  }
   return database;
 }

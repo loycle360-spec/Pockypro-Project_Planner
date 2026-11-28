@@ -8,6 +8,7 @@ Offline-first project planning for Android by ORIGENTEK (PTY) Ltd. **Plan. Organ
 - SQLite migration and parameterised project repository
 - Onboarding, adaptive light/dark interface, dashboard, project list/creation/detail and About screen
 - Android package `com.origentek.pocketproject`, version `1.0.0` / version code `1`, and API 36 build settings
+- Offline Schedules workspace with Microsoft Project XML import, local SQLite storage, Gantt rendering, task progress/name editing and XML sharing
 
 ## Run
 
@@ -33,6 +34,8 @@ Do not distribute APKs through untrusted channels. Record the generated SHA-256 
 ## Privacy
 
 There is no account, backend, analytics, advertising or network sync. Data is stored in the device-local SQLite database unless a future user-initiated export is used.
+
+Microsoft Project XML plans can be imported and shared from the Schedules tab. Binary `.mpp` parsing requires a native parser integration and is not enabled in the current Expo build; export `.mpp` plans as Project XML before importing.
 
 ## Disclaimer
 

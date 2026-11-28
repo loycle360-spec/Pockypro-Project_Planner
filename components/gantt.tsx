@@ -10,7 +10,7 @@ const LEFT = 176;
 
 // MS Project style Gantt: outline table on the left, bar chart with two-tier timescale on the right.
 // Summary rows are black bars with end caps, tasks are blue (red when critical), milestones are diamonds.
-export function Gantt({ rows, today }: { rows: GanttRow[]; today: string }) {
+export function Gantt({ rows, today, onRowPress }: { rows: GanttRow[]; today: string; onRowPress?: (row: GanttRow) => void }) {
   const c = useTheme();
   const scale = computeScale(rows, today);
   const dayWidth = Math.max(6, Math.min(16, Math.floor(1400 / scale.totalDays)));
@@ -38,7 +38,7 @@ export function Gantt({ rows, today }: { rows: GanttRow[]; today: string }) {
         <Text style={{ width: 36, paddingLeft: 6, fontWeight: '700', fontSize: 11, color: c.text }}>ID</Text>
         <Text style={{ flex: 1, fontWeight: '700', fontSize: 11, color: c.text }}>Task Name</Text>
       </View>
-      {rows.map((row) => <Pressable key={row.key} accessibilityRole="button" accessibilityLabel={`${row.name}${row.end ? `, ${formatDate(row.end)}` : ''}`} onPress={() => router.push({ pathname: '/projects/[id]', params: { id: row.projectId } })} style={{ height: ROW, flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderBottomColor: c.grid }}>
+      {rows.map((row) => <Pressable key={row.key} accessibilityRole="button" accessibilityLabel={`${row.name}${row.end ? `, ${formatDate(row.end)}` : ''}`} onPress={() => onRowPress ? onRowPress(row) : router.push({ pathname: '/projects/[id]', params: { id: row.projectId } })} style={{ height: ROW, flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderBottomColor: c.grid }}>
         <Text style={{ width: 36, paddingLeft: 6, fontSize: 11, color: c.muted }}>{row.wbs}</Text>
         <Text numberOfLines={1} style={{ flex: 1, paddingLeft: row.kind === 'summary' ? 0 : 10, paddingRight: 4, fontSize: 12, fontWeight: row.kind === 'summary' ? '700' : '400', color: row.critical ? c.criticalBar : c.text }}>{row.name}</Text>
       </Pressable>)}
