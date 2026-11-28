@@ -14,6 +14,12 @@ export const taskRepository = {
     const db = await getDatabase();
     let task: Task | undefined;
     await db.withExclusiveTransactionAsync(async (transaction) => {
+      const project = await transaction.getFirstAsync<{ id: string }>(
+        'SELECT id FROM projects WHERE id = ?',
+        [projectId],
+      );
+      if (!project) throw new Error('Project not found.');
+
       const sequence = await transaction.getFirstAsync<{ last_number: number }>(
         `INSERT INTO task_sequences (project_id, last_number) VALUES (?, 1)
          ON CONFLICT(project_id) DO UPDATE SET last_number = last_number + 1
