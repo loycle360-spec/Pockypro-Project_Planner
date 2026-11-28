@@ -1,10 +1,7 @@
 import { getDatabase } from '@/src/db/database';
 import { id } from '@/src/lib/id';
+import { todayKey } from '@/src/lib/dates';
 import { calculateProjectHealth } from '@/src/lib/project-health';
-import { taskRepository } from '@/src/db/task-repository';
-import { milestoneRepository } from '@/src/db/milestone-repository';
-import { riskRepository } from '@/src/db/risk-repository';
-import { issueRepository } from '@/src/db/issue-repository';
 import type { Project, ProjectDraft } from '@/src/types/project';
 
 type Row = Omit<Project, 'successCriteria' | 'projectManager' | 'startDate' | 'targetDate' | 'createdAt' | 'updatedAt' | 'archived'> & { success_criteria: string; project_manager: string; start_date: string | null; target_date: string | null; created_at: string; updated_at: string; archived: number };
@@ -23,14 +20,22 @@ export const projectRepository = {
   async isOnboarded(): Promise<boolean> { const db = await getDatabase(); const row = await db.getFirstAsync<{ value: string }>('SELECT value FROM app_settings WHERE key = ?', ['onboardingComplete']); return row?.value === 'true'; },
 
   async recalculateHealth(projectId: string): Promise<Project['health']> {
-    const [overdueTasks, delayedMilestones, criticalRisks, highPriorityIssues] = await Promise.all([
-      taskRepository.countOverdue(projectId),
-      milestoneRepository.countDelayed(projectId),
-      riskRepository.countCritical(projectId),
-      issueRepository.countHighPriorityOpen(projectId),
-    ]);
-    const { health } = calculateProjectHealth({ overdueTasks, delayedMilestones, criticalRisks, highPriorityIssues });
     const db = await getDatabase();
+    const today = todayKey();
+    const counts = await db.getFirstAsync<{ overdue_tasks: number; delayed_milestones: number; critical_risks: number; high_priority_issues: number }>(
+      `SELECT
+        (SELECT COUNT(*) FROM tasks WHERE project_id = ? AND status != ? AND due_date IS NOT NULL AND due_date < ?) AS overdue_tasks,
+        (SELECT COUNT(*) FROM milestones WHERE project_id = ? AND status = ? AND target_date IS NOT NULL AND target_date < ?) AS delayed_milestones,
+        (SELECT COUNT(*) FROM risks WHERE project_id = ? AND status = ? AND probability >= ? AND impact >= ?) AS critical_risks,
+        (SELECT COUNT(*) FROM issues WHERE project_id = ? AND status = ? AND priority IN (?, ?)) AS high_priority_issues`,
+      [projectId, 'Done', today, projectId, 'Planned', today, projectId, 'Open', 4, 4, projectId, 'Open', 'High', 'Critical'],
+    );
+    const { health } = calculateProjectHealth({
+      overdueTasks: counts?.overdue_tasks ?? 0,
+      delayedMilestones: counts?.delayed_milestones ?? 0,
+      criticalRisks: counts?.critical_risks ?? 0,
+      highPriorityIssues: counts?.high_priority_issues ?? 0,
+    });
     await db.runAsync('UPDATE projects SET health = ? WHERE id = ?', [health, projectId]);
     return health;
   },
