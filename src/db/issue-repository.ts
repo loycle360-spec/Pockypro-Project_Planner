@@ -14,5 +14,4 @@ export const issueRepository = {
 
   async remove(issueId: string): Promise<void> { const db = await getDatabase(); await db.runAsync('DELETE FROM issues WHERE id = ?', [issueId]); },
 
-  async countHighPriorityOpen(projectId: string): Promise<number> { const db = await getDatabase(); const row = await db.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM issues WHERE project_id = ? AND status = ? AND priority IN (?, ?)', [projectId, 'Open', 'High', 'Critical']); return row?.n ?? 0; },
 };

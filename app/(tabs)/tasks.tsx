@@ -16,16 +16,10 @@ export default function Tasks() {
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<(typeof filters)[number]>('All');
-
   const load = useCallback(async () => { setLoading(true); setTasks(await taskRepository.listOpenWithProject()); setLoading(false); }, []);
   useFocusEffect(useCallback(() => { void load(); }, [load]));
-
   const complete = async (task: TaskWithProject) => { await taskRepository.setStatus(task.id, 'Done'); await projectRepository.recalculateHealth(task.projectId); void load(); };
-
-  const visible = useMemo(() => {
-    const term = query.trim().toLowerCase();
-    return tasks.filter((task) => (!term || task.title.toLowerCase().includes(term) || task.projectName.toLowerCase().includes(term)) && (filter === 'All' || Boolean(task.dueDate && isPast(task.dueDate))));
-  }, [tasks, query, filter]);
+  const visible = useMemo(() => { const term = query.trim().toLowerCase(); return tasks.filter((task) => (!term || task.title.toLowerCase().includes(term) || task.projectName.toLowerCase().includes(term)) && (filter === 'All' || Boolean(task.dueDate && isPast(task.dueDate)))); }, [tasks, query, filter]);
 
   return <ScrollView contentInsetAdjustmentBehavior="automatic" showsVerticalScrollIndicator contentContainerStyle={{ padding: 16, gap: 12, backgroundColor: c.background, flexGrow: 1 }}>
     {loading ? <ActivityIndicator color={c.primary} /> : null}
@@ -37,13 +31,7 @@ export default function Tasks() {
       {visible.map((task) => { const late = Boolean(task.dueDate && isPast(task.dueDate)); return <View key={task.id} style={{ flexDirection: 'row', alignItems: 'stretch', backgroundColor: c.surface, borderLeftWidth: 1, borderRightWidth: 1, borderBottomWidth: 1, borderColor: c.border }}>
         <Text style={{ width: 72, padding: 8, fontSize: 12, color: c.muted }}>{task.taskCode}</Text>
         <Text style={{ width: 64, padding: 8, fontSize: 12, color: c.muted, borderLeftWidth: 1, borderLeftColor: c.grid }}>{task.wbsId}</Text>
-        <Pressable accessibilityRole="button" accessibilityLabel={`Mark ${task.title} as done`} onPress={() => void complete(task)} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, padding: 8, borderLeftWidth: 1, borderLeftColor: c.grid }}>
-          {late ? <Circle color={c.danger} size={16} /> : <Circle color={c.muted} size={16} />}
-          <View style={{ flex: 1 }}>
-            <Text selectable style={{ color: late ? c.danger : c.text, fontSize: 13, fontWeight: '600' }}>{task.title}</Text>
-            <Link href={{ pathname: '/projects/[id]', params: { id: task.projectId } }}><Text selectable style={{ color: c.primary, fontSize: 11 }}>{task.projectName}</Text></Link>
-          </View>
-        </Pressable>
+        <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, padding: 8, borderLeftWidth: 1, borderLeftColor: c.grid }}><Pressable accessibilityRole="button" accessibilityLabel={`Mark ${task.title} as done`} onPress={() => void complete(task)} style={{ minWidth: 44, minHeight: 44, justifyContent: 'center', alignItems: 'center' }}><Circle color={late ? c.danger : c.muted} size={20} /></Pressable><View style={{ flex: 1 }}><Text selectable style={{ color: late ? c.danger : c.text, fontSize: 13, fontWeight: '600' }}>{task.title}</Text><Link href={{ pathname: '/projects/[id]', params: { id: task.projectId } }}><Text style={{ color: c.primary, fontSize: 12 }}>{task.projectName}</Text></Link></View></View>
         <Text style={{ width: 92, padding: 8, fontSize: 12, color: late ? c.danger : c.text, borderLeftWidth: 1, borderLeftColor: c.grid }}>{task.dueDate ? formatDate(task.dueDate) : '—'}</Text>
       </View>; })}
     </View></ScrollView> : null}

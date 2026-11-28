@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, Text, View } from 'react-native';
-import { Link, router, Stack, useLocalSearchParams } from 'expo-router';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { CheckCircle2, Circle, Trash2 } from 'lucide-react-native';
 import { Button, Card, EmptyRow, Field, HealthBadge, Segmented, useTheme } from '@/components/ui';
 import { projectRepository } from '@/src/db/project-repository';
@@ -76,13 +76,68 @@ export default function ProjectDetail() {
 
   return <ScrollView contentInsetAdjustmentBehavior="automatic" showsVerticalScrollIndicator contentContainerStyle={{ padding: 16, gap: 12, backgroundColor: c.background }}>
     <Stack.Screen options={{ title: project.name }} />
-    <Card><Text selectable style={{ color: c.text, fontSize: 24, fontWeight: '800' }}>{project.name}</Text><HealthBadge health={project.health} /><Text selectable style={{ color: c.muted }}>{project.description || 'No description has been added.'}</Text><View style={{ flexDirection: 'row', gap: 8 }}><View style={{ flex: 1 }}><Link href={{ pathname: '/projects/edit/[id]', params: { id: project.id } }} asChild><View><Button title="Edit project" variant="secondary" onPress={() => {}} /></View></Link></View><View style={{ flex: 1 }}><Button title="Archive project" variant="secondary" onPress={archive} /></View></View></Card>
+    <Card><Text selectable style={{ color: c.text, fontSize: 24, fontWeight: '800' }}>{project.name}</Text><HealthBadge health={project.health} /><Text selectable style={{ color: c.muted }}>{project.description || 'No description has been added.'}</Text><View style={{ flexDirection: 'row', gap: 8 }}><View style={{ flex: 1 }}><Button title="Edit project" variant="secondary" onPress={() => router.push({ pathname: '/projects/edit/[id]', params: { id: project.id } })} /></View><View style={{ flex: 1 }}><Button title="Archive project" variant="secondary" onPress={archive} /></View></View></Card>
     <Card><Text selectable style={{ color: c.text, fontWeight: '800' }}>Overview</Text><Text selectable style={{ color: c.muted }}>Status: {project.status}</Text><Text selectable style={{ color: c.muted }}>Priority: {project.priority}</Text><Text selectable style={{ color: c.muted }}>Methodology: {project.methodology}</Text><Text selectable style={{ color: c.muted }}>Target: {formatDate(project.targetDate)}</Text></Card>
     <Card><Text selectable style={{ color: c.text, fontWeight: '800' }}>Project brief</Text><Text selectable style={{ color: c.muted }}>Purpose: {project.purpose || 'Not yet defined'}</Text><Text selectable style={{ color: c.muted }}>Objectives: {project.objectives || 'Not yet defined'}</Text></Card>
 
-    <Card><SectionHeader title="Tasks" count={tasks.length} adding={addingTask} onToggleAdd={() => setAddingTask((v) => !v)} theme={c} />
-      {addingTask ? <View style={{ gap: 8 }}><Field label="Task title" value={taskTitle} onChangeText={setTaskTitle} placeholder="What needs doing?" /><DateEntry label="Due date" value={taskDue} onChangeText={setTaskDue} /><Button title="Add Task" onPress={() => { const dueDate = parseDateOrAlert(taskDue, 'The due date'); if (dueDate === false) return; const draft = { title: taskTitle, dueDate }; const err = validateTask(draft); if (err) return Alert.alert('Check this task', err); void addTask(draft).then(() => { setTaskTitle(''); setTaskDue(todayKey()); }); }} /></View> : null}
-      {tasks.length ? tasks.map((task) => <View key={task.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 4 }}><Pressable accessibilityRole="button" accessibilityLabel={`Mark ${task.taskCode} ${task.title} as ${task.status === 'Done' ? 'not done' : 'done'}`} onPress={() => void setTaskStatus(task.id, task.status === 'Done' ? 'To Do' : 'Done')} style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, opacity: pressed ? .7 : 1 })}>{task.status === 'Done' ? <CheckCircle2 color={c.success} size={20} /> : <Circle color={c.muted} size={20} />}<View style={{ flex: 1, gap: 2 }}><Text selectable style={{ color: c.text, textDecorationLine: task.status === 'Done' ? 'line-through' : 'none' }}>{task.taskCode} · {task.title}</Text><Text selectable style={{ color: c.muted, fontSize: 12 }}>WBS {task.wbsId} · Due {formatDate(task.dueDate)}</Text></View></Pressable><DeleteButton label={task.title} theme={c} onConfirm={() => void removeTask(task.id)} /></View>) : <EmptyRow text="No tasks yet." />}
+    <Card>
+      <Text selectable style={{ color: c.text, fontSize: 24, fontWeight: '800' }}>{project.name}</Text>
+      <HealthBadge health={project.health} />
+      <Text selectable style={{ color: c.muted }}>{project.description || 'No description has been added.'}</Text>
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <View style={{ flex: 1 }}><Button title="Edit" variant="secondary" onPress={() => router.push({ pathname: '/projects/edit/[id]', params: { id: project.id } })} /></View>
+        <View style={{ flex: 1 }}><Button title="Archive" variant="secondary" onPress={archive} /></View>
+      </View>
+    </Card>
+
+    <Card>
+      <Text selectable style={{ color: c.text, fontWeight: '800' }}>Overview</Text>
+      <Text selectable style={{ color: c.muted }}>Status: {project.status}</Text>
+      <Text selectable style={{ color: c.muted }}>Priority: {project.priority}</Text>
+      <Text selectable style={{ color: c.muted }}>Methodology: {project.methodology}</Text>
+      <Text selectable style={{ color: c.muted }}>Target: {formatDate(project.targetDate)}</Text>
+    </Card>
+
+    <Card>
+      <Text selectable style={{ color: c.text, fontWeight: '800' }}>Project brief</Text>
+      <Text selectable style={{ color: c.muted }}>Purpose: {project.purpose || 'Not yet defined'}</Text>
+      <Text selectable style={{ color: c.muted }}>Objectives: {project.objectives || 'Not yet defined'}</Text>
+    </Card>
+
+    <Card>
+      <SectionHeader title="Tasks" count={tasks.length} adding={addingTask} onToggleAdd={() => setAddingTask((v) => !v)} theme={c} />
+      {addingTask ? <View style={{ gap: 8 }}>
+        <Field label="Title" value={taskTitle} onChangeText={setTaskTitle} placeholder="What needs doing?" />
+        <Field label="Due date (YYYY-MM-DD, optional)" value={taskDue} onChangeText={setTaskDue} placeholder="2026-03-01" />
+        <Button title="Add task" onPress={() => { const draft = { title: taskTitle, dueDate: taskDue.trim() || null }; const err = validateTask(draft); if (err) return Alert.alert('Check this task', err); void addTask(draft).then(() => { setTaskTitle(''); setTaskDue(''); setAddingTask(false); }); }} />
+      </View> : null}
+      {tasks.length ? tasks.map((task) => <View key={task.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+        <Pressable accessibilityRole="button" accessibilityLabel={`Mark ${task.title} as ${task.status === 'Done' ? 'not done' : 'done'}`} onPress={() => void setTaskStatus(task.id, task.status === 'Done' ? 'To Do' : 'Done')} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          {task.status === 'Done' ? <CheckCircle2 color={c.success} size={20} /> : <Circle color={c.muted} size={20} />}
+          <View style={{ flex: 1 }}>
+            <Text selectable style={{ color: c.text, textDecorationLine: task.status === 'Done' ? 'line-through' : 'none' }}>{task.title}</Text>
+            {task.dueDate ? <Text selectable style={{ color: c.muted, fontSize: 12 }}>Due {formatDate(task.dueDate)}</Text> : null}
+          </View>
+        </Pressable>
+        <DeleteButton label={task.title} theme={c} onConfirm={() => void removeTask(task.id)} />
+      </View>) : <EmptyRow text="No tasks yet." />}
+    </Card>
+
+    <Card>
+      <SectionHeader title="Milestones" count={milestones.length} adding={addingMilestone} onToggleAdd={() => setAddingMilestone((v) => !v)} theme={c} />
+      {addingMilestone ? <View style={{ gap: 8 }}>
+        <Field label="Name" value={milestoneName} onChangeText={setMilestoneName} placeholder="e.g. Phase 1 sign-off" />
+        <Field label="Target date (YYYY-MM-DD, optional)" value={milestoneDate} onChangeText={setMilestoneDate} placeholder="2026-03-01" />
+        <Button title="Add milestone" onPress={() => { const draft = { name: milestoneName, targetDate: milestoneDate.trim() || null }; const err = validateMilestone(draft); if (err) return Alert.alert('Check this milestone', err); void addMilestone(draft).then(() => { setMilestoneName(''); setMilestoneDate(''); setAddingMilestone(false); }); }} />
+      </View> : null}
+      {milestones.length ? milestones.map((milestone) => <View key={milestone.id} style={{ gap: 4 }}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+          <Text selectable style={{ color: c.text, fontWeight: '600', flex: 1 }}>{milestone.name}</Text>
+          <Text selectable style={{ color: c.muted, fontSize: 12 }}>{formatDate(milestone.targetDate)}</Text>
+          <DeleteButton label={milestone.name} theme={c} onConfirm={() => void removeMilestone(milestone.id)} />
+        </View>
+        <Segmented label="Status" options={milestoneStatuses} value={milestone.status} onChange={(status) => void setMilestoneStatus(milestone.id, status)} />
+      </View>) : <EmptyRow text="No milestones yet." />}
     </Card>
 
     <Card><SectionHeader title="Milestones" count={milestones.length} adding={addingMilestone} onToggleAdd={() => setAddingMilestone((v) => !v)} theme={c} />

@@ -1,0 +1,69 @@
+import type * as SQLite from 'expo-sqlite';
+
+export async function migrateDatabase(database: SQLite.SQLiteDatabase): Promise<void> {
+  await database.execAsync('CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY);');
+  const migration = await database.getFirstAsync<{ version: number }>('SELECT MAX(version) AS version FROM schema_migrations');
+  let version = migration?.version ?? 0;
+
+  if (version === 0) {
+    await database.execAsync(`CREATE TABLE projects (id TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', purpose TEXT NOT NULL DEFAULT '', problem TEXT NOT NULL DEFAULT '', objectives TEXT NOT NULL DEFAULT '', success_criteria TEXT NOT NULL DEFAULT '', sponsor TEXT NOT NULL DEFAULT '', project_manager TEXT NOT NULL DEFAULT '', start_date TEXT, target_date TEXT, methodology TEXT NOT NULL, status TEXT NOT NULL, priority TEXT NOT NULL, health TEXT NOT NULL, archived INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+      CREATE TABLE app_settings (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL);
+      CREATE TABLE tasks (id TEXT PRIMARY KEY NOT NULL, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, task_code TEXT NOT NULL, wbs_id TEXT NOT NULL, title TEXT NOT NULL, status TEXT NOT NULL, due_date TEXT, completed_at TEXT);
+      CREATE TABLE milestones (id TEXT PRIMARY KEY NOT NULL, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, name TEXT NOT NULL, target_date TEXT, status TEXT NOT NULL);
+      CREATE TABLE risks (id TEXT PRIMARY KEY NOT NULL, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, risk TEXT NOT NULL, probability INTEGER NOT NULL, impact INTEGER NOT NULL, status TEXT NOT NULL);
+      CREATE TABLE issues (id TEXT PRIMARY KEY NOT NULL, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, title TEXT NOT NULL, priority TEXT NOT NULL, status TEXT NOT NULL);
+      CREATE TABLE stakeholders (id TEXT PRIMARY KEY NOT NULL, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, name TEXT NOT NULL, role TEXT NOT NULL DEFAULT '');
+      CREATE TABLE notes (id TEXT PRIMARY KEY NOT NULL, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, body TEXT NOT NULL, created_at TEXT NOT NULL);
+      CREATE TABLE task_dependencies (task_id TEXT NOT NULL, depends_on_task_id TEXT NOT NULL, PRIMARY KEY(task_id, depends_on_task_id));
+      CREATE TABLE project_settings (project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, key TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY(project_id, key));
+      INSERT INTO schema_migrations(version) VALUES (2);`);
+    version = 2;
+  }
+
+  if (version < 2) {
+    await database.execAsync('ALTER TABLE tasks ADD COLUMN task_code TEXT; ALTER TABLE tasks ADD COLUMN wbs_id TEXT;');
+    const projects = await database.getAllAsync<{ project_id: string }>('SELECT DISTINCT project_id FROM tasks');
+    for (const project of projects) {
+      const tasks = await database.getAllAsync<{ id: string }>('SELECT id FROM tasks WHERE project_id = ? ORDER BY rowid', [project.project_id]);
+      for (const [index, task] of tasks.entries()) {
+        await database.runAsync('UPDATE tasks SET task_code = ?, wbs_id = ? WHERE id = ?', [`T-${String(index + 1).padStart(3, '0')}`, `1.${index + 1}`, task.id]);
+      }
+    }
+    await database.runAsync('INSERT INTO schema_migrations(version) VALUES (2)');
+    version = 2;
+  }
+
+  if (version < 3) {
+    await database.withTransactionAsync(async () => {
+      await database.execAsync(`CREATE TABLE task_sequences (
+        project_id TEXT PRIMARY KEY NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        last_number INTEGER NOT NULL
+      );
+      INSERT INTO task_sequences (project_id, last_number)
+        SELECT project_id, MAX(CAST(SUBSTR(task_code, 3) AS INTEGER))
+        FROM tasks GROUP BY project_id;
+      CREATE INDEX idx_projects_archived_updated ON projects(archived, updated_at DESC);
+      CREATE INDEX idx_tasks_project_due ON tasks(project_id, due_date);
+      CREATE INDEX idx_tasks_project_status_due ON tasks(project_id, status, due_date);
+      CREATE INDEX idx_milestones_project_date ON milestones(project_id, target_date);
+      CREATE INDEX idx_milestones_project_status_date ON milestones(project_id, status, target_date);
+      CREATE INDEX idx_risks_project_status_probability_impact ON risks(project_id, status, probability, impact);
+      CREATE INDEX idx_issues_project_status_priority ON issues(project_id, status, priority);
+      CREATE INDEX idx_stakeholders_project_name ON stakeholders(project_id, name);
+      CREATE INDEX idx_notes_project_created ON notes(project_id, created_at DESC);
+      INSERT INTO schema_migrations(version) VALUES (3);`);
+    });
+    version = 3;
+  }
+
+  if (version < 4) {
+    await database.withTransactionAsync(async () => {
+      await database.execAsync(`CREATE TABLE schedules (id TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL, file_name TEXT NOT NULL, format TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+        CREATE TABLE schedule_tasks (id TEXT PRIMARY KEY NOT NULL, schedule_id TEXT NOT NULL REFERENCES schedules(id) ON DELETE CASCADE, task_code TEXT NOT NULL, wbs_id TEXT NOT NULL, name TEXT NOT NULL, start_date TEXT, finish_date TEXT, duration_days INTEGER NOT NULL DEFAULT 1, progress INTEGER NOT NULL DEFAULT 0, notes TEXT NOT NULL DEFAULT '', outline_level INTEGER NOT NULL DEFAULT 0, is_milestone INTEGER NOT NULL DEFAULT 0);
+        CREATE TABLE schedule_dependencies (task_id TEXT NOT NULL REFERENCES schedule_tasks(id) ON DELETE CASCADE, depends_on_task_id TEXT NOT NULL REFERENCES schedule_tasks(id) ON DELETE CASCADE, dependency_type TEXT NOT NULL DEFAULT 'FS', lag_days INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(task_id, depends_on_task_id));
+        CREATE INDEX idx_schedules_updated ON schedules(updated_at DESC);
+        CREATE INDEX idx_schedule_tasks_schedule ON schedule_tasks(schedule_id);
+        INSERT INTO schema_migrations(version) VALUES (4);`);
+    });
+  }
+}

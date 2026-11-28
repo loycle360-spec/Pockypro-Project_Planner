@@ -22,7 +22,15 @@ export default function Calendar() {
   const [progress, setProgress] = useState('');
   const [loading, setLoading] = useState(true);
 
-  const load = useCallback(async () => { setLoading(true); const list = await scheduleRepository.list(); setSchedules(list); if (active) { const fresh = await scheduleRepository.get(active.id); setActive(fresh); setTasks(fresh ? await scheduleRepository.listTasks(fresh.id) : []); } else if (list[0]) { setActive(list[0]); setTasks(await scheduleRepository.listTasks(list[0].id)); } setLoading(false); }, [active]);
+  const load = useCallback(async () => {
+    setLoading(true);
+    const list = await scheduleRepository.list();
+    setSchedules(list);
+    const current = active ? await scheduleRepository.get(active.id) : list[0] ?? null;
+    setActive(current);
+    setTasks(current ? await scheduleRepository.listTasks(current.id) : []);
+    setLoading(false);
+  }, [active]);
   useFocusEffect(useCallback(() => { void load(); }, [load]));
 
   const choose = async (schedule: Schedule) => { setActive(schedule); setSelected(null); setTasks(await scheduleRepository.listTasks(schedule.id)); };

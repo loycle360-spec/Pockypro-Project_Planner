@@ -1,6 +1,5 @@
 import { getDatabase } from '@/src/db/database';
 import { id } from '@/src/lib/id';
-import { todayKey } from '@/src/lib/dates';
 import type { Milestone, MilestoneDraft, MilestoneStatus, MilestoneWithProject } from '@/src/types/project';
 
 type Row = { id: string; project_id: string; name: string; target_date: string | null; status: MilestoneStatus };
@@ -17,5 +16,4 @@ export const milestoneRepository = {
 
   async remove(milestoneId: string): Promise<void> { const db = await getDatabase(); await db.runAsync('DELETE FROM milestones WHERE id = ?', [milestoneId]); },
 
-  async countDelayed(projectId: string): Promise<number> { const db = await getDatabase(); const row = await db.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM milestones WHERE project_id = ? AND status = ? AND target_date IS NOT NULL AND target_date < ?', [projectId, 'Planned', todayKey()]); return row?.n ?? 0; },
 };
