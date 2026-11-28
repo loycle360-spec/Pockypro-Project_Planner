@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, Text, View } from 'react-native';
-import { Link, router, Stack, useLocalSearchParams } from 'expo-router';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { CheckCircle2, Circle, Trash2 } from 'lucide-react-native';
 import { Button, Card, EmptyRow, Field, HealthBadge, Segmented, useTheme } from '@/components/ui';
 import { projectRepository } from '@/src/db/project-repository';
@@ -76,7 +76,7 @@ export default function ProjectDetail() {
 
   return <ScrollView contentInsetAdjustmentBehavior="automatic" showsVerticalScrollIndicator contentContainerStyle={{ padding: 16, gap: 12, backgroundColor: c.background }}>
     <Stack.Screen options={{ title: project.name }} />
-    <Card><Text selectable style={{ color: c.text, fontSize: 24, fontWeight: '800' }}>{project.name}</Text><HealthBadge health={project.health} /><Text selectable style={{ color: c.muted }}>{project.description || 'No description has been added.'}</Text><View style={{ flexDirection: 'row', gap: 8 }}><View style={{ flex: 1 }}><Link href={{ pathname: '/projects/edit/[id]', params: { id: project.id } }} asChild><View><Button title="Edit project" variant="secondary" onPress={() => {}} /></View></Link></View><View style={{ flex: 1 }}><Button title="Archive project" variant="secondary" onPress={archive} /></View></View></Card>
+    <Card><Text selectable style={{ color: c.text, fontSize: 24, fontWeight: '800' }}>{project.name}</Text><HealthBadge health={project.health} /><Text selectable style={{ color: c.muted }}>{project.description || 'No description has been added.'}</Text><View style={{ flexDirection: 'row', gap: 8 }}><View style={{ flex: 1 }}><Button title="Edit project" variant="secondary" onPress={() => router.push({ pathname: '/projects/edit/[id]', params: { id: project.id } })} /></View><View style={{ flex: 1 }}><Button title="Archive project" variant="secondary" onPress={archive} /></View></View></Card>
     <Card><Text selectable style={{ color: c.text, fontWeight: '800' }}>Overview</Text><Text selectable style={{ color: c.muted }}>Status: {project.status}</Text><Text selectable style={{ color: c.muted }}>Priority: {project.priority}</Text><Text selectable style={{ color: c.muted }}>Methodology: {project.methodology}</Text><Text selectable style={{ color: c.muted }}>Target: {formatDate(project.targetDate)}</Text></Card>
     <Card><Text selectable style={{ color: c.text, fontWeight: '800' }}>Project brief</Text><Text selectable style={{ color: c.muted }}>Purpose: {project.purpose || 'Not yet defined'}</Text><Text selectable style={{ color: c.muted }}>Objectives: {project.objectives || 'Not yet defined'}</Text></Card>
 
