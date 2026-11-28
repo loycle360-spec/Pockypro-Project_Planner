@@ -3,9 +3,10 @@
     "name": "Pocket Project",
     "slug": "pocket-project-p1",
     "version": "1.0.0",
-    "orientation": "portrait",
-    "userInterfaceStyle": "automatic",
-    "scheme": "pocketproject",
+  "orientation": "portrait",
+  "userInterfaceStyle": "automatic",
+  "icon": "./assets/branding/origentek-logo.png",
+  "scheme": "pocketproject",
     "android": {
       "package": "com.origentek.pocketproject",
       "versionCode": 1,
