@@ -1,6 +1,5 @@
 import { getDatabase } from '@/src/db/database';
 import { id } from '@/src/lib/id';
-import { todayKey } from '@/src/lib/dates';
 import type { Task, TaskDraft, TaskStatus, TaskWithProject } from '@/src/types/project';
 
 type Row = { id: string; project_id: string; task_code: string; wbs_id: string; title: string; status: TaskStatus; due_date: string | null; completed_at: string | null };
@@ -13,10 +12,21 @@ export const taskRepository = {
 
   async create(projectId: string, draft: TaskDraft): Promise<Task> {
     const db = await getDatabase();
-    const existing = await db.getAllAsync<{ task_code: string }>('SELECT task_code FROM tasks WHERE project_id = ?', [projectId]);
-    const nextNumber = existing.reduce((max, row) => Math.max(max, Number(row.task_code?.replace('T-', '')) || 0), 0) + 1;
-    const task: Task = { id: id(), projectId, taskCode: `T-${String(nextNumber).padStart(3, '0')}`, wbsId: `1.${nextNumber}`, title: draft.title.trim(), status: 'To Do', dueDate: draft.dueDate, completedAt: null };
-    await db.runAsync('INSERT INTO tasks (id, project_id, task_code, wbs_id, title, status, due_date, completed_at) VALUES (?,?,?,?,?,?,?,?)', [task.id, task.projectId, task.taskCode, task.wbsId, task.title, task.status, task.dueDate, task.completedAt]);
+    let task: Task | undefined;
+    await db.withTransactionAsync(async () => {
+      const sequence = await db.getFirstAsync<{ last_number: number }>(
+        `INSERT INTO task_sequences (project_id, last_number) VALUES (?, 1)
+         ON CONFLICT(project_id) DO UPDATE SET last_number = last_number + 1
+         RETURNING last_number`,
+        [projectId],
+      );
+      if (!sequence) throw new Error('Unable to allocate a task number.');
+      const nextNumber = sequence.last_number;
+      const newTask: Task = { id: id(), projectId, taskCode: `T-${String(nextNumber).padStart(3, '0')}`, wbsId: `1.${nextNumber}`, title: draft.title.trim(), status: 'To Do', dueDate: draft.dueDate, completedAt: null };
+      task = newTask;
+      await db.runAsync('INSERT INTO tasks (id, project_id, task_code, wbs_id, title, status, due_date, completed_at) VALUES (?,?,?,?,?,?,?,?)', [newTask.id, newTask.projectId, newTask.taskCode, newTask.wbsId, newTask.title, newTask.status, newTask.dueDate, newTask.completedAt]);
+    });
+    if (!task) throw new Error('Unable to create task.');
     return task;
   },
 
@@ -24,5 +34,4 @@ export const taskRepository = {
 
   async remove(taskId: string): Promise<void> { const db = await getDatabase(); await db.runAsync('DELETE FROM tasks WHERE id = ?', [taskId]); },
 
-  async countOverdue(projectId: string): Promise<number> { const db = await getDatabase(); const row = await db.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM tasks WHERE project_id = ? AND status != ? AND due_date IS NOT NULL AND due_date < ?', [projectId, 'Done', todayKey()]); return row?.n ?? 0; },
 };

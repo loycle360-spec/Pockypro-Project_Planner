@@ -29,7 +29,10 @@ export default function Home() {
   const active = projects.filter((p) => p.status !== 'Completed' && p.status !== 'Cancelled');
   const overdue = useMemo(() => tasks.filter((task) => task.dueDate && isPast(task.dueDate)), [tasks]);
   const dueToday = useMemo(() => tasks.filter((task) => task.dueDate === todayKey()), [tasks]);
-  const attention = [...overdue, ...tasks.filter((task) => !overdue.includes(task) && task.dueDate)].slice(0, 4);
+  const attention = useMemo(() => {
+    const overdueIds = new Set(overdue.map((task) => task.id));
+    return [...overdue, ...tasks.filter((task) => task.dueDate && !overdueIds.has(task.id))].slice(0, 4);
+  }, [overdue, tasks]);
   const quickAdd = (kind: 'task' | 'risk') => { if (active[0]) router.push({ pathname: '/projects/[id]', params: { id: active[0].id, open: kind } }); else router.push('/projects/new'); };
 
   return <ScrollView contentInsetAdjustmentBehavior="automatic" showsVerticalScrollIndicator contentContainerStyle={{ padding: 16, gap: 16, backgroundColor: c.background, flexGrow: 1 }}>
