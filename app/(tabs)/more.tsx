@@ -6,7 +6,7 @@ import { Card, useTheme } from '@/components/ui';
 
 function MoreLink({ href, title, description, icon }: { href: '/statistics' | '/sprints' | '/more/about'; title: string; description: string; icon: ReactNode }) {
   const c = useTheme();
-  return <Link href={href} asChild><Pressable accessibilityRole="link" style={({ pressed }) => ({ opacity: pressed ? 0.8 : 1 })}><Card><View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}><View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: c.tint, alignItems: 'center', justifyContent: 'center' }}>{icon}</View><View style={{ flex: 1, gap: 3 }}><Text selectable style={{ color: c.text, fontWeight: '800', fontSize: 16 }}>{title}</Text><Text selectable style={{ color: c.muted, fontSize: 12 }}>{description}</Text></View><ChevronRight color={c.muted} size={18} /></View></Card></Pressable></Link>;
+  return <Link href={href} asChild><Pressable accessibilityRole="link" style={({ pressed }) => ({ opacity: pressed ? 0.8 : 1 })}><Card><View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}><View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: c.tint, alignItems: 'center', justifyContent: 'center' }}>{icon}</View><View style={{ flex: 1, gap: 3 }}><Text selectable style={{ color: c.text, fontWeight: '800', fontSize: 16 }}>{title}</Text><Text selectable style={{ color: c.muted, fontSize: 12 }}>{description}</Text></View><ArrowRight color={c.muted} size={18} /></View></Card></Pressable></Link>;
 }
 export default function More() {
   const c = useTheme();
