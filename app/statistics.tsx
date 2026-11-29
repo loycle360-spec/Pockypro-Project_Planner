@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
-import { ArrowRight, CalendarDays, Clock3, FolderKanban, ListPlus, ShieldAlert } from 'lucide-react-native';
+import { ArrowRight, CalendarDays, Clock3, FolderKanban, ListPlus } from 'lucide-react-native';
 import { Button, Card, useTheme } from '@/components/ui';
 import { analyticsRepository, type AnalyticsOverview, type DeliveryTrend, type ProjectStatusCount, type ResourceAllocation } from '@/src/db/analytics-repository';
 import { activityRepository } from '@/src/db/activity-repository';
