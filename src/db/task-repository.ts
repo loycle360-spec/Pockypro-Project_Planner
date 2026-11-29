@@ -10,6 +10,8 @@ export const taskRepository = {
 
   async listOpenWithProject(): Promise<TaskWithProject[]> { const db = await getDatabase(); const rows = await db.getAllAsync<Row & { project_name: string }>('SELECT tasks.*, projects.name AS project_name FROM tasks JOIN projects ON projects.id = tasks.project_id WHERE tasks.status != ? AND projects.archived = 0 ORDER BY (tasks.due_date IS NULL), tasks.due_date ASC', ['Done']); return rows.map((row) => ({ ...mapRow(row), projectName: row.project_name })); },
 
+  async listAllWithProject(): Promise<TaskWithProject[]> { const db = await getDatabase(); const rows = await db.getAllAsync<Row & { project_name: string }>('SELECT tasks.*, projects.name AS project_name FROM tasks JOIN projects ON projects.id = tasks.project_id WHERE projects.archived = 0 ORDER BY tasks.status = ?, (tasks.due_date IS NULL), tasks.due_date ASC', ['Done']); return rows.map((row) => ({ ...mapRow(row), projectName: row.project_name })); },
+
   async create(projectId: string, draft: TaskDraft): Promise<Task> {
     const db = await getDatabase();
     let task: Task | undefined;
