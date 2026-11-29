@@ -24,15 +24,15 @@ export default function Sprints() {
   const [startDate, setStartDate] = useState(todayKey());
   const [endDate, setEndDate] = useState(addDays(todayKey(), 13));
   const [loading, setLoading] = useState(true);
+  const selectedSprintId = selected?.id;
 
   const refresh = useCallback(async () => {
     setLoading(true);
     try {
       const rows = await sprintRepository.list();
       setSprints(rows);
-      if (!projectId && projects[0]) setProjectId(projects[0].id);
-      if (selected) {
-        const current = await sprintRepository.get(selected.id);
+      if (selectedSprintId) {
+        const current = await sprintRepository.get(selectedSprintId);
         if (current) {
           setSelected(current);
           setAssigned(await sprintRepository.listTasks(current.id));
@@ -41,7 +41,7 @@ export default function Sprints() {
       }
     } catch { Alert.alert('Unable to load sprints', 'Your saved project data remains on this device.'); }
     finally { setLoading(false); }
-  }, [selected?.id]);
+  }, [selectedSprintId]);
   useFocusEffect(useCallback(() => { void loadProjects(); void refresh(); }, [loadProjects, refresh]));
   useEffect(() => { if (!projectId && projects.length) setProjectId(projects.find((project) => !project.archived)?.id ?? ''); }, [projects, projectId]);
 
