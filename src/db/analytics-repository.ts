@@ -14,7 +14,8 @@ export interface AnalyticsOverview {
   allocatedCost: number;
 }
 export interface ProjectStatusCount { status: string; count: number; }
-export interface ResourceAllocation { resourceName: string; allocatedHours: number; allocatedCost: number; taskCount: number; }\nexport interface DeliveryTrend { completedLast14Days: number; remainingTasks: number; estimatedDaysRemaining: number | null; }
+export interface ResourceAllocation { resourceName: string; allocatedHours: number; allocatedCost: number; taskCount: number; }
+export interface DeliveryTrend { completedLast14Days: number; remainingTasks: number; estimatedDaysRemaining: number | null; }
 
 export const analyticsRepository = {
   async overview(): Promise<AnalyticsOverview> {
