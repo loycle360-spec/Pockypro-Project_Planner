@@ -4,6 +4,7 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { CheckCircle2, Circle, Trash2 } from 'lucide-react-native';
 import { Button, Card, EmptyRow, Field, HealthBadge, IconButton, Segmented, useTheme } from '@/components/ui';
 import { projectRepository } from '@/src/db/project-repository';
+import { taskRepository } from '@/src/db/task-repository';
 import { useProjectDetailStore } from '@/src/stores/project-detail-store';
 import { addDays, formatDate, normalizeDateInput, todayKey } from '@/src/lib/dates';
 import { issueStatuses, milestoneStatuses, projectPriorities, riskScale, riskStatuses } from '@/src/lib/options';
@@ -53,6 +54,13 @@ export default function ProjectDetail() {
   const [addingTask, setAddingTask] = useState(false);
   const [taskTitle, setTaskTitle] = useState('');
   const [taskDue, setTaskDue] = useState(todayKey());
+  const [taskStart, setTaskStart] = useState(todayKey());
+  const [taskFinish, setTaskFinish] = useState(todayKey());
+  const [taskDuration, setTaskDuration] = useState('1');
+  const [taskDurationUnit, setTaskDurationUnit] = useState<'hours' | 'days' | 'weeks' | 'months'>('days');
+  const [taskHours, setTaskHours] = useState('8');
+  const [taskCost, setTaskCost] = useState('0');
+  const [taskResource, setTaskResource] = useState('');
   const [addingMilestone, setAddingMilestone] = useState(false);
   const [milestoneName, setMilestoneName] = useState('');
   const [milestoneDate, setMilestoneDate] = useState(todayKey());
@@ -76,7 +84,7 @@ export default function ProjectDetail() {
 
   return <ScrollView contentInsetAdjustmentBehavior="automatic" showsVerticalScrollIndicator contentContainerStyle={{ padding: 16, gap: 12, backgroundColor: c.background }}>
     <Stack.Screen options={{ title: project.name }} />
-    <Card><Text selectable style={{ color: c.text, fontSize: 24, fontWeight: '800' }}>{project.name}</Text><HealthBadge health={project.health} /><Text selectable style={{ color: c.muted }}>{project.description || 'No description has been added.'}</Text><View style={{ flexDirection: 'row', gap: 8 }}><View style={{ flex: 1 }}><Button title="Edit project" variant="secondary" onPress={() => router.push({ pathname: '/projects/edit/[id]', params: { id: project.id } })} /></View><View style={{ flex: 1 }}><Button title="Archive project" variant="secondary" onPress={archive} /></View></View></Card>
+    <Card><Text selectable style={{ color: c.text, fontSize: 24, fontWeight: '800' }}>{project.name}</Text><HealthBadge health={project.health} /><Text selectable style={{ color: c.muted }}>{project.description || 'No description has been added.'}</Text><View style={{ flexDirection: 'row', gap: 8 }}><View style={{ flex: 1 }}><Button title="Edit project" variant="secondary" onPress={() => router.push({ pathname: '/projects/edit/[id]', params: { id: project.id } })} /></View><View style={{ flex: 1 }}><Button title="Reports" variant="secondary" onPress={() => router.push({ pathname: '/projects/reports/[id]', params: { id: project.id } })} /></View><View style={{ flex: 1 }}><Button title="Archive project" variant="secondary" onPress={archive} /></View></View></Card>
     <Card><Text selectable style={{ color: c.text, fontWeight: '800' }}>Overview</Text><Text selectable style={{ color: c.muted }}>Status: {project.status}</Text><Text selectable style={{ color: c.muted }}>Priority: {project.priority}</Text><Text selectable style={{ color: c.muted }}>Methodology: {project.methodology}</Text><Text selectable style={{ color: c.muted }}>Target: {formatDate(project.targetDate)}</Text></Card>
     <Card><Text selectable style={{ color: c.text, fontWeight: '800' }}>Project brief</Text><Text selectable style={{ color: c.muted }}>Purpose: {project.purpose || 'Not yet defined'}</Text><Text selectable style={{ color: c.muted }}>Objectives: {project.objectives || 'Not yet defined'}</Text></Card>
 
@@ -108,15 +116,20 @@ export default function ProjectDetail() {
       <SectionHeader title="Tasks" count={tasks.length} adding={addingTask} onToggleAdd={() => setAddingTask((v) => !v)} theme={c} />
       {addingTask ? <View style={{ gap: 8 }}>
         <Field label="Title" value={taskTitle} onChangeText={setTaskTitle} placeholder="What needs doing?" />
-        <Field label="Due date (YYYY-MM-DD, optional)" value={taskDue} onChangeText={setTaskDue} placeholder="2026-03-01" />
-        <Button title="Add task" onPress={() => { const draft = { title: taskTitle, dueDate: taskDue.trim() || null }; const err = validateTask(draft); if (err) return Alert.alert('Check this task', err); void addTask(draft).then(() => { setTaskTitle(''); setTaskDue(''); setAddingTask(false); }); }} />
+        <DateEntry label="Planned start date" value={taskStart} onChangeText={setTaskStart} />
+        <DateEntry label="Planned finish date" value={taskFinish} onChangeText={setTaskFinish} />
+        <DateEntry label="Due date (optional)" value={taskDue} onChangeText={setTaskDue} />
+        <View style={{ flexDirection: 'row', gap: 8 }}><View style={{ flex: 1 }}><Field label="Duration" value={taskDuration} onChangeText={setTaskDuration} placeholder="1" /></View><View style={{ flex: 1 }}><Segmented label="Unit" options={['hours', 'days', 'weeks', 'months'] as const} value={taskDurationUnit} onChange={setTaskDurationUnit} /></View></View>
+        <View style={{ flexDirection: 'row', gap: 8 }}><View style={{ flex: 1 }}><Field label="Planned man-hours" value={taskHours} onChangeText={setTaskHours} placeholder="8" /></View><View style={{ flex: 1 }}><Field label="Planned cost" value={taskCost} onChangeText={setTaskCost} placeholder="0" /></View></View>
+        <Field label="Resource (optional)" value={taskResource} onChangeText={setTaskResource} placeholder="Person, team, or supplier" />
+        <Button title="Add task" onPress={() => { const draft = { title: taskTitle, dueDate: taskDue.trim() || null, plannedStart: taskStart, plannedFinish: taskFinish, durationValue: Number(taskDuration), durationUnit: taskDurationUnit, plannedHours: Number(taskHours), plannedCost: Number(taskCost) }; const err = validateTask(draft); if (err) return Alert.alert('Check this task', err); void addTask(draft).then((created) => { if (created && taskResource.trim()) void taskRepository.addResource(created.id, created.projectId, taskResource, Number(taskHours), Number(taskCost)); setTaskTitle(''); setTaskDue(taskFinish); setTaskStart(taskFinish); setTaskFinish(taskFinish); setTaskDuration('1'); setTaskHours('8'); setTaskCost('0'); setTaskResource(''); setAddingTask(false); }); }} />
       </View> : null}
       {tasks.length ? tasks.map((task) => <View key={task.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
         <Pressable accessibilityRole="button" accessibilityLabel={`Mark ${task.title} as ${task.status === 'Done' ? 'not done' : 'done'}`} onPress={() => void setTaskStatus(task.id, task.status === 'Done' ? 'To Do' : 'Done')} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           {task.status === 'Done' ? <CheckCircle2 color={c.success} size={20} /> : <Circle color={c.muted} size={20} />}
           <View style={{ flex: 1 }}>
             <Text selectable style={{ color: c.text, textDecorationLine: task.status === 'Done' ? 'line-through' : 'none' }}>{task.title}</Text>
-            {task.dueDate ? <Text selectable style={{ color: c.muted, fontSize: 12 }}>Due {formatDate(task.dueDate)}</Text> : null}
+            <Text selectable style={{ color: c.muted, fontSize: 12 }}>{formatDate(task.plannedStart)} → {formatDate(task.plannedFinish)} · {task.durationValue} {task.durationUnit} · {task.plannedHours}h · {task.plannedCost.toFixed(2)}</Text>
           </View>
         </Pressable>
         <DeleteButton label={task.title} onConfirm={() => void removeTask(task.id)} />

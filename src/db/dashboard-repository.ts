@@ -9,6 +9,7 @@ export interface DashboardMetrics {
   upcomingMilestones: number;
   criticalRisks: number;
 }
+export interface ProjectResourceSummary { plannedHours: number; plannedCost: number; allocatedHours: number; allocatedCost: number; }
 
 export const dashboardRepository = {
   async metrics(): Promise<DashboardMetrics> {
@@ -32,5 +33,10 @@ export const dashboardRepository = {
       upcomingMilestones: Number(row?.upcomingMilestones ?? 0),
       criticalRisks: Number(row?.criticalRisks ?? 0),
     };
+  },
+  async projectResourceSummary(projectId: string): Promise<ProjectResourceSummary> {
+    const db = await getDatabase();
+    const row = await db.getFirstAsync<ProjectResourceSummary>('SELECT COALESCE(SUM(planned_hours), 0) AS plannedHours, COALESCE(SUM(planned_cost), 0) AS plannedCost, COALESCE((SELECT SUM(man_hours) FROM task_resources WHERE project_id = ?), 0) AS allocatedHours, COALESCE((SELECT SUM(cost) FROM task_resources WHERE project_id = ?), 0) AS allocatedCost FROM tasks WHERE project_id = ?', [projectId, projectId, projectId]);
+    return { plannedHours: Number(row?.plannedHours ?? 0), plannedCost: Number(row?.plannedCost ?? 0), allocatedHours: Number(row?.allocatedHours ?? 0), allocatedCost: Number(row?.allocatedCost ?? 0) };
   },
 };

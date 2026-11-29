@@ -14,9 +14,11 @@ export interface Project {
 export type ProjectDraft = Omit<Project, 'id' | 'createdAt' | 'updatedAt' | 'archived' | 'health'>;
 
 export type TaskStatus = 'To Do' | 'In Progress' | 'Done';
-export interface Task { id: string; projectId: string; taskCode: string; wbsId: string; title: string; status: TaskStatus; dueDate: string | null; completedAt: string | null; }
-export type TaskDraft = { title: string; dueDate: string | null };
+export type DurationUnit = 'hours' | 'days' | 'weeks' | 'months';
+export interface Task { id: string; projectId: string; taskCode: string; wbsId: string; title: string; status: TaskStatus; dueDate: string | null; plannedStart: string; plannedFinish: string; durationValue: number; durationUnit: DurationUnit; plannedHours: number; plannedCost: number; completedAt: string | null; }
+export type TaskDraft = { title: string; dueDate: string | null; plannedStart?: string; plannedFinish?: string; durationValue?: number; durationUnit?: DurationUnit; plannedHours?: number; plannedCost?: number };
 export interface TaskWithProject extends Task { projectName: string; }
+export interface TaskResource { id: string; taskId: string; projectId: string; resourceName: string; manHours: number; cost: number; }
 
 export type MilestoneStatus = 'Planned' | 'Achieved' | 'Missed';
 export interface Milestone { id: string; projectId: string; name: string; targetDate: string | null; status: MilestoneStatus; }

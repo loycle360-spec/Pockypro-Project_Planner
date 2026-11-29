@@ -12,6 +12,12 @@ export function validateProject(draft: ProjectDraft): string | null {
 export function validateTask(draft: TaskDraft): string | null {
   if (!draft.title.trim()) return 'Enter a task title.';
   if (draft.dueDate && !isValidDateKey(draft.dueDate)) return 'Enter a valid due date in YYYY-MM-DD format.';
+  if (draft.plannedStart && !isValidDateKey(draft.plannedStart)) return 'Enter a valid planned start date in YYYY-MM-DD format.';
+  if (draft.plannedFinish && !isValidDateKey(draft.plannedFinish)) return 'Enter a valid planned finish date in YYYY-MM-DD format.';
+  if (draft.plannedStart && draft.plannedFinish && draft.plannedFinish < draft.plannedStart) return 'Planned finish cannot be before planned start.';
+  if (draft.durationValue !== undefined && (!Number.isFinite(draft.durationValue) || draft.durationValue <= 0)) return 'Duration must be greater than zero.';
+  if (draft.plannedHours !== undefined && (!Number.isFinite(draft.plannedHours) || draft.plannedHours < 0)) return 'Planned man-hours cannot be negative.';
+  if (draft.plannedCost !== undefined && (!Number.isFinite(draft.plannedCost) || draft.plannedCost < 0)) return 'Planned cost cannot be negative.';
   return null;
 }
 
