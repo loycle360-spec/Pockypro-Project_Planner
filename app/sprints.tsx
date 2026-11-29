@@ -41,7 +41,7 @@ export default function Sprints() {
       }
     } catch { Alert.alert('Unable to load sprints', 'Your saved project data remains on this device.'); }
     finally { setLoading(false); }
-  }, [selected]);
+  }, [selected?.id]);
   useFocusEffect(useCallback(() => { void loadProjects(); void refresh(); }, [loadProjects, refresh]));
   useEffect(() => { if (!projectId && projects.length) setProjectId(projects.find((project) => !project.archived)?.id ?? ''); }, [projects, projectId]);
 
