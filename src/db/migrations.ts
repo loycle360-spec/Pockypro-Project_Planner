@@ -81,4 +81,63 @@ export async function migrateDatabase(database: SQLite.SQLiteDatabase): Promise<
         INSERT INTO schema_migrations(version) VALUES (5);`);
     });
   }
+
+  if (version < 6) {
+    await database.withTransactionAsync(async () => {
+      await database.execAsync(`CREATE TABLE sprints (
+          id TEXT PRIMARY KEY NOT NULL,
+          project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+          name TEXT NOT NULL,
+          goal TEXT NOT NULL DEFAULT '',
+          start_date TEXT NOT NULL,
+          end_date TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'Planned',
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+        CREATE TABLE sprint_tasks (
+          sprint_id TEXT NOT NULL REFERENCES sprints(id) ON DELETE CASCADE,
+          task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+          added_at TEXT NOT NULL,
+          PRIMARY KEY(sprint_id, task_id)
+        );
+        CREATE TABLE activity_log (
+          id TEXT PRIMARY KEY NOT NULL,
+          project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+          entity_type TEXT NOT NULL,
+          entity_id TEXT NOT NULL,
+          action TEXT NOT NULL,
+          summary TEXT NOT NULL,
+          occurred_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_sprints_project_dates ON sprints(project_id, start_date, end_date);
+        CREATE INDEX idx_sprint_tasks_task ON sprint_tasks(task_id);
+        CREATE INDEX idx_activity_project_date ON activity_log(project_id, occurred_at DESC);
+        CREATE TRIGGER trg_task_created_activity AFTER INSERT ON tasks
+        BEGIN
+          INSERT INTO activity_log(id, project_id, entity_type, entity_id, action, summary, occurred_at)
+          VALUES (lower(hex(randomblob(16))), NEW.project_id, 'task', NEW.id, 'created', 'Task created: ' || NEW.title, datetime('now'));
+        END;
+        CREATE TRIGGER trg_task_status_activity AFTER UPDATE OF status ON tasks
+        WHEN OLD.status != NEW.status
+        BEGIN
+          INSERT INTO activity_log(id, project_id, entity_type, entity_id, action, summary, occurred_at)
+          VALUES (lower(hex(randomblob(16))), NEW.project_id, 'task', NEW.id, 'status_changed', 'Task status changed: ' || NEW.title || ' (' || OLD.status || ' → ' || NEW.status || ')', datetime('now'));
+        END;
+        CREATE TRIGGER trg_milestone_created_activity AFTER INSERT ON milestones
+        BEGIN
+          INSERT INTO activity_log(id, project_id, entity_type, entity_id, action, summary, occurred_at)
+          VALUES (lower(hex(randomblob(16))), NEW.project_id, 'milestone', NEW.id, 'created', 'Milestone created: ' || NEW.name, datetime('now'));
+        END;
+        CREATE TRIGGER trg_risk_status_activity AFTER UPDATE OF status ON risks
+        WHEN OLD.status != NEW.status
+        BEGIN
+          INSERT INTO activity_log(id, project_id, entity_type, entity_id, action, summary, occurred_at)
+          VALUES (lower(hex(randomblob(16))), NEW.project_id, 'risk', NEW.id, 'status_changed', 'Risk status changed: ' || NEW.risk || ' (' || OLD.status || ' → ' || NEW.status || ')', datetime('now'));
+        END;
+        INSERT INTO schema_migrations(version) VALUES (6);`);
+    });
+    version = 6;
+  }
+
 }
