@@ -38,3 +38,33 @@ export type StakeholderDraft = { name: string; role: string };
 
 export interface Note { id: string; projectId: string; body: string; createdAt: string; }
 export type NoteDraft = { body: string };
+
+export type SprintStatus = 'Planned' | 'Active' | 'Completed' | 'Cancelled';
+export interface Sprint {
+  id: string;
+  projectId: string;
+  name: string;
+  goal: string;
+  startDate: string;
+  endDate: string;
+  status: SprintStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+export type SprintDraft = Pick<Sprint, 'name' | 'goal' | 'startDate' | 'endDate'>;
+export interface SprintTaskSummary {
+  total: number;
+  completed: number;
+  remaining: number;
+  plannedHours: number;
+  completedHours: number;
+}
+export interface ActivityEntry {
+  id: string;
+  projectId: string;
+  entityType: string;
+  entityId: string;
+  action: string;
+  summary: string;
+  occurredAt: string;
+}
