@@ -56,7 +56,7 @@ export default function Statistics() {
         <Stat label="Overdue tasks" value={overview.overdueTasks} note="Open tasks past due date" />
       </View>
       <Card>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><BarChart3 color={c.primary} size={19} /><Text style={{ color: c.text, fontSize: 17, fontWeight: '800' }}>Task delivery</Text></View>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><FolderKanban color={c.primary} size={19} /><Text style={{ color: c.text, fontSize: 17, fontWeight: '800' }}>Task delivery</Text></View>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><Text style={{ color: c.muted }}>Completed</Text><Text style={{ color: c.text, fontWeight: '800' }}>{overview.completedTasks} / {overview.totalTasks}</Text></View>
         <View style={{ height: 12, borderRadius: 20, backgroundColor: c.tint, overflow: 'hidden' }}><View style={{ height: '100%', width: `${overview.totalTasks ? overview.completedTasks / overview.totalTasks * 100 : 0}%`, backgroundColor: c.success, borderRadius: 20 }} /></View>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><Text style={{ color: c.muted, fontSize: 12 }}>{overview.openTasks} tasks remain open</Text><Text style={{ color: c.primary, fontWeight: '800' }}>{overview.totalTasks ? Math.round(overview.completedTasks / overview.totalTasks * 100) : 0}%</Text></View>
