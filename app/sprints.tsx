@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, ScrollView, Text, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { CalendarDays, CheckCircle2, Circle, Plus, Trash2 } from 'lucide-react-native';
@@ -28,7 +28,6 @@ export default function Sprints() {
   const refresh = useCallback(async () => {
     setLoading(true);
     try {
-      await loadProjects();
       const rows = await sprintRepository.list();
       setSprints(rows);
       if (!projectId && projects[0]) setProjectId(projects[0].id);
@@ -42,8 +41,9 @@ export default function Sprints() {
       }
     } catch { Alert.alert('Unable to load sprints', 'Your saved project data remains on this device.'); }
     finally { setLoading(false); }
-  }, [loadProjects, projectId, projects, selected]);
-  useFocusEffect(useCallback(() => { void refresh(); }, [refresh]));
+  }, [selected]);
+  useFocusEffect(useCallback(() => { void loadProjects(); void refresh(); }, [loadProjects, refresh]));
+  useEffect(() => { if (!projectId && projects.length) setProjectId(projects.find((project) => !project.archived)?.id ?? ''); }, [projects, projectId]);
 
   const chooseSprint = async (sprint: Sprint) => {
     setSelected(sprint);
