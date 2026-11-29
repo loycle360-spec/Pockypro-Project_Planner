@@ -75,6 +75,7 @@ export async function migrateDatabase(database: SQLite.SQLiteDatabase): Promise<
         ALTER TABLE tasks ADD COLUMN duration_unit TEXT NOT NULL DEFAULT 'days';
         ALTER TABLE tasks ADD COLUMN planned_hours REAL NOT NULL DEFAULT 0;
         ALTER TABLE tasks ADD COLUMN planned_cost REAL NOT NULL DEFAULT 0;
+        UPDATE tasks SET planned_start = COALESCE(NULLIF(due_date, ''), date('now')), planned_finish = COALESCE(NULLIF(due_date, ''), date('now')) WHERE planned_start = '' OR planned_finish = '';
         CREATE TABLE task_resources (id TEXT PRIMARY KEY NOT NULL, task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE, project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE, resource_name TEXT NOT NULL, man_hours REAL NOT NULL DEFAULT 0, cost REAL NOT NULL DEFAULT 0);
         CREATE INDEX idx_task_resources_project ON task_resources(project_id);
         INSERT INTO schema_migrations(version) VALUES (5);`);
