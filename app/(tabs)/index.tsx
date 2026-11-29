@@ -1,7 +1,7 @@
 import { ReactNode, useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 import { Link, router, useFocusEffect } from 'expo-router';
-import { AlertTriangle, ArrowRight, CalendarDays, CheckCircle2, CircleAlert, Clock3, FolderPlus, ListPlus, ShieldAlert, TrendingUp } from 'lucide-react-native';
+import { AlertTriangle, ArrowRight, CalendarDays, CheckCircle2, CircleAlert, FolderPlus, ListPlus, ShieldAlert, TrendingUp } from 'lucide-react-native';
 import { Button, Card, HealthBadge, useTheme } from '@/components/ui';
 import { dashboardRepository, type DashboardMetrics } from '@/src/db/dashboard-repository';
 import { useProjectStore } from '@/src/stores/project-store';
