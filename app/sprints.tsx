@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, ScrollView, Text, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
-import { CalendarDays, CheckCircle2, Circle, Plus, Trash2 } from 'lucide-react-native';
+import { CalendarDays, CheckCircle2, Circle, Plus } from 'lucide-react-native';
 import { Button, Card, Field, Segmented, useTheme } from '@/components/ui';
 import { sprintRepository } from '@/src/db/sprint-repository';
 import { taskRepository } from '@/src/db/task-repository';
