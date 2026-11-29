@@ -15,6 +15,6 @@ export default function More() {
     <MoreLink href="/statistics" title="Statistics & reports" description="Project performance, task delivery and recorded resource allocations." icon={<FolderKanban color={c.primary} size={20} />} />
     <MoreLink href="/sprints" title="Sprint management" description="Create iterations, set sprint goals and manage task backlogs." icon={<CalendarDays color={c.primary} size={20} />} />
     <MoreLink href="/more/about" title="About ORIGENTEK" description="Pocket Project version 1.0.0 (build 1)." icon={<ShieldAlert color={c.primary} size={20} />} />
-    <Card><View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Settings color={c.primary} size={18} /><Text style={{ color: c.text, fontWeight: '800' }}>Settings</Text></View><Text selectable style={{ color: c.muted, fontSize: 12 }}>Notifications, export and backup controls remain local to this device.</Text></Card>
+    <Card><View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><ShieldAlert color={c.primary} size={18} /><Text style={{ color: c.text, fontWeight: '800' }}>Settings</Text></View><Text selectable style={{ color: c.muted, fontSize: 12 }}>Notifications, export and backup controls remain local to this device.</Text></Card>
   </ScrollView>;
 }
