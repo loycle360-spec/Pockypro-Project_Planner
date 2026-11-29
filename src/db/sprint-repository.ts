@@ -34,7 +34,19 @@ export const sprintRepository = {
   },
   async setStatus(sprintId: string, status: SprintStatus): Promise<void> {
     const db = await getDatabase();
-    await db.runAsync('UPDATE sprints SET status = ?, updated_at = ? WHERE id = ?', [status, new Date().toISOString(), sprintId]);
+    await db.withExclusiveTransactionAsync(async (tx) => {
+      if (status === 'Active' || status === 'Planned') {
+        const conflict = await tx.getFirstAsync<{ conflicting_task: string }>(`SELECT own.task_id AS conflicting_task
+          FROM sprint_tasks own
+          JOIN sprints current ON current.id = own.sprint_id
+          JOIN sprint_tasks other ON other.task_id = own.task_id AND other.sprint_id != own.sprint_id
+          JOIN sprints open ON open.id = other.sprint_id
+          WHERE own.sprint_id = ? AND current.status IN ('Completed', 'Cancelled')
+            AND open.status IN ('Planned', 'Active') LIMIT 1`, [sprintId]);
+        if (conflict) throw new Error('A task in this sprint already belongs to another open sprint.');
+      }
+      await tx.runAsync('UPDATE sprints SET status = ?, updated_at = ? WHERE id = ?', [status, new Date().toISOString(), sprintId]);
+    });
   },
   async addTask(sprintId: string, taskId: string): Promise<void> {
     const db = await getDatabase();

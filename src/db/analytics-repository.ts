@@ -41,7 +41,7 @@ export const analyticsRepository = {
   async deliveryTrend(): Promise<DeliveryTrend> {
     const db = await getDatabase();
     const row = await db.getFirstAsync<{ completed_last_14_days: number; remaining_tasks: number }>(`SELECT
-      (SELECT COUNT(*) FROM tasks JOIN projects ON projects.id = tasks.project_id WHERE projects.archived = 0 AND tasks.status = 'Done' AND tasks.completed_at >= datetime('now','-14 days')) AS completed_last_14_days,
+      (SELECT COUNT(*) FROM tasks JOIN projects ON projects.id = tasks.project_id WHERE projects.archived = 0 AND tasks.status = 'Done' AND datetime(tasks.completed_at) >= datetime('now','-14 days')) AS completed_last_14_days,
       (SELECT COUNT(*) FROM tasks JOIN projects ON projects.id = tasks.project_id WHERE projects.archived = 0 AND tasks.status != 'Done') AS remaining_tasks`);
     const completedLast14Days = Number(row?.completed_last_14_days ?? 0);
     const remainingTasks = Number(row?.remaining_tasks ?? 0);

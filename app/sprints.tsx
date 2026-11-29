@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, ScrollView, Text, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { CalendarDays, CheckCircle2, Circle, Plus } from 'lucide-react-native';
@@ -24,56 +24,104 @@ export default function Sprints() {
   const [startDate, setStartDate] = useState(todayKey());
   const [endDate, setEndDate] = useState(addDays(todayKey(), 13));
   const [loading, setLoading] = useState(true);
-  const selectedSprintId = selected?.id;
+  const [detailsState, setDetailsState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const detailsReady = detailsState === 'ready';
+  const selection = useRef<{ sprintId: string; ready: boolean } | null>(null);
+  const pendingWrites = useRef(new Map<string, Promise<void>>());
+  const listRequest = useRef(0);
 
-  const refresh = useCallback(async () => {
-    setLoading(true);
+  const loadDetails = useCallback(async (sprintId: string) => {
+    const request = { sprintId, ready: false };
+    selection.current = request;
+    setDetailsState('loading');
+    try {
+      // If the user returns to a sprint while its write is running, read after the write settles.
+      await pendingWrites.current.get(sprintId)?.catch(() => undefined);
+      if (selection.current !== request) return;
+      const current = await sprintRepository.get(sprintId);
+      const [nextAssigned, nextTasks] = current
+        ? await Promise.all([sprintRepository.listTasks(sprintId), taskRepository.list(current.projectId)])
+        : [[], []];
+      if (selection.current !== request) return;
+      if (!current) selection.current = null;
+      setSelected(current);
+      setAssigned(nextAssigned);
+      setTasks(nextTasks);
+      request.ready = current !== null;
+      setDetailsState(request.ready ? 'ready' : 'loading');
+    } catch {
+      if (selection.current === request) setDetailsState('error');
+    }
+  }, []);
+
+  const refreshList = useCallback(async () => {
+    const request = ++listRequest.current;
     try {
       const rows = await sprintRepository.list();
-      setSprints(rows);
-      if (selectedSprintId) {
-        const current = await sprintRepository.get(selectedSprintId);
-        if (current) {
-          setSelected(current);
-          setAssigned(await sprintRepository.listTasks(current.id));
-          setTasks(await taskRepository.list(current.projectId));
-        }
-      }
-    } catch { Alert.alert('Unable to load sprints', 'Your saved project data remains on this device.'); }
-    finally { setLoading(false); }
-  }, [selectedSprintId]);
-  useFocusEffect(useCallback(() => { void loadProjects(); void refresh(); }, [loadProjects, refresh]));
+      if (listRequest.current === request) setSprints(rows);
+    } finally {
+      if (listRequest.current === request) setLoading(false);
+    }
+  }, []);
+
+  useFocusEffect(useCallback(() => {
+    void loadProjects();
+    setLoading(true);
+    void refreshList().catch(() => Alert.alert('Unable to load sprints', 'Your saved project data remains on this device.'));
+    const sprintId = selection.current?.sprintId;
+    if (sprintId) void loadDetails(sprintId);
+  }, [loadProjects, refreshList, loadDetails]));
   useEffect(() => { if (!projectId && projects.length) setProjectId(projects.find((project) => !project.archived)?.id ?? ''); }, [projects, projectId]);
 
-  const chooseSprint = async (sprint: Sprint) => {
+  const chooseSprint = (sprint: Sprint) => {
     setSelected(sprint);
-    setAssigned(await sprintRepository.listTasks(sprint.id));
-    setTasks(await taskRepository.list(sprint.projectId));
+    setAssigned([]);
+    setTasks([]);
+    void loadDetails(sprint.id);
   };
   const createSprint = async () => {
     if (!projectId) { Alert.alert('Select a project', 'Create a project before creating a sprint.'); return; }
+    const previousSelection = selection.current;
     try {
       const created = await sprintRepository.create(projectId, { name, goal, startDate, endDate });
       setName(''); setGoal('');
-      setSprints(await sprintRepository.list());
-      await chooseSprint(created);
+      if (selection.current === previousSelection) chooseSprint(created);
+      await refreshList();
     } catch (error) { Alert.alert('Could not create sprint', error instanceof Error ? error.message : 'Check the sprint details and try again.'); }
   };
-  const changeStatus = async (status: SprintStatus) => {
-    if (!selected) return;
-    try { await sprintRepository.setStatus(selected.id, status); const next = { ...selected, status }; setSelected(next); setSprints(await sprintRepository.list()); }
-    catch { Alert.alert('Unable to update sprint', 'Please try again.'); }
+
+  const updateSprint = async (write: (sprintId: string) => Promise<void>, errorTitle: string, updateList = false) => {
+    const request = selection.current;
+    if (!request?.ready || request.sprintId !== selected?.id) return;
+    const { sprintId } = request;
+    request.ready = false;
+    setDetailsState('loading');
+    const pending = write(sprintId);
+    pendingWrites.current.set(sprintId, pending);
+    try {
+      await pending;
+    } catch (error) {
+      if (selection.current === request) {
+        request.ready = true;
+        setDetailsState('ready');
+        Alert.alert(errorTitle, error instanceof Error ? error.message : 'Please try again.');
+      }
+      return;
+    } finally {
+      pendingWrites.current.delete(sprintId);
+    }
+    if (selection.current === request) void loadDetails(sprintId);
+    if (updateList) {
+      try { await refreshList(); }
+      catch { Alert.alert('Unable to load sprints', 'Your sprint status was saved.'); }
+    }
   };
-  const addTask = async (task: Task) => {
-    if (!selected) return;
-    try { await sprintRepository.addTask(selected.id, task.id); setAssigned(await sprintRepository.listTasks(selected.id)); }
-    catch (error) { Alert.alert('Task not added', error instanceof Error ? error.message : 'Please try again.'); }
-  };
-  const removeTask = async (task: Task) => {
-    if (!selected) return;
-    await sprintRepository.removeTask(selected.id, task.id);
-    setAssigned(await sprintRepository.listTasks(selected.id));
-  };
+  const changeStatus = (status: SprintStatus) =>
+    updateSprint((sprintId) => sprintRepository.setStatus(sprintId, status), 'Unable to update sprint', true);
+  const addTask = (task: Task) =>
+    updateSprint((sprintId) => sprintRepository.addTask(sprintId, task.id), 'Task not added');
+  const removeTask = (task: Task) =>
+    updateSprint((sprintId) => sprintRepository.removeTask(sprintId, task.id), 'Task not removed');
   const assignedIds = useMemo(() => new Set(assigned.map((task) => task.id)), [assigned]);
   const available = tasks.filter((task) => !assignedIds.has(task.id));
   const done = assigned.filter((task) => task.status === 'Done').length;
@@ -101,13 +149,14 @@ export default function Sprints() {
     {selected ? <Card>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><CalendarDays color={c.primary} size={19} /><Text style={{ color: c.text, fontSize: 18, fontWeight: '800', flex: 1 }}>{selected.name}</Text></View>
       <Text style={{ color: c.muted, fontSize: 12 }}>{selected.goal || 'No sprint goal entered.'}</Text>
-      <Segmented label="Sprint status" options={sprintStatuses} value={selected.status} onChange={(value) => void changeStatus(value)} />
+      <Segmented label="Sprint status" options={sprintStatuses} value={selected.status} disabled={!detailsReady} onChange={(value) => void changeStatus(value)} />
+      {!detailsReady ? <Text style={{ color: c.muted }} accessibilityLiveRegion="polite">{detailsState === 'error' ? 'Could not load details. Open the sprint again to retry.' : 'Loading sprint details…'}</Text> : null}
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><Text style={{ color: c.muted }}>Sprint progress</Text><Text style={{ color: c.text, fontWeight: '800' }}>{done}/{assigned.length} tasks · {percent}%</Text></View>
       <View style={{ height: 9, borderRadius: 20, backgroundColor: c.tint, overflow: 'hidden' }}><View style={{ height: '100%', width: `${percent}%`, backgroundColor: c.success }} /></View>
       <Text style={{ color: c.text, fontWeight: '800' }}>Sprint backlog</Text>
-      {assigned.length ? assigned.map((task) => <View key={task.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 7, borderBottomWidth: 1, borderBottomColor: c.border }}><CheckCircle2 color={task.status === 'Done' ? c.success : c.muted} size={17} /><View style={{ flex: 1 }}><Text style={{ color: c.text, fontWeight: '600' }}>{task.taskCode} · {task.title}</Text><Text style={{ color: c.muted, fontSize: 11 }}>{task.status} · {task.plannedHours} planned hours</Text></View><Button title="Remove" compact variant="tertiary" onPress={() => void removeTask(task)} /></View>) : <Text style={{ color: c.muted }}>No tasks assigned to this sprint yet.</Text>}
+      {assigned.length ? assigned.map((task) => <View key={task.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 7, borderBottomWidth: 1, borderBottomColor: c.border }}><CheckCircle2 color={task.status === 'Done' ? c.success : c.muted} size={17} /><View style={{ flex: 1 }}><Text style={{ color: c.text, fontWeight: '600' }}>{task.taskCode} · {task.title}</Text><Text style={{ color: c.muted, fontSize: 11 }}>{task.status} · {task.plannedHours} planned hours</Text></View><Button title="Remove" compact variant="tertiary" disabled={!detailsReady} onPress={() => void removeTask(task)} /></View>) : detailsReady ? <Text style={{ color: c.muted }}>No tasks assigned to this sprint yet.</Text> : null}
       <Text style={{ color: c.text, fontWeight: '800', marginTop: 6 }}>Add project tasks</Text>
-      {available.length ? available.map((task) => <View key={task.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6 }}><Circle color={c.muted} size={16} /><View style={{ flex: 1 }}><Text style={{ color: c.text, fontSize: 12 }}>{task.taskCode} · {task.title}</Text><Text style={{ color: c.muted, fontSize: 11 }}>{task.status}</Text></View><Button title="Add" compact variant="secondary" onPress={() => void addTask(task)} /></View>) : <Text style={{ color: c.muted }}>All project tasks are already in this sprint, or there are no tasks available.</Text>}
+      {available.length ? available.map((task) => <View key={task.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6 }}><Circle color={c.muted} size={16} /><View style={{ flex: 1 }}><Text style={{ color: c.text, fontSize: 12 }}>{task.taskCode} · {task.title}</Text><Text style={{ color: c.muted, fontSize: 11 }}>{task.status}</Text></View><Button title="Add" compact variant="secondary" disabled={!detailsReady} onPress={() => void addTask(task)} /></View>) : detailsReady ? <Text style={{ color: c.muted }}>All project tasks are already in this sprint, or there are no tasks available.</Text> : null}
       <Text style={{ color: c.muted, fontSize: 11 }}>A task can belong to only one open sprint at a time. Completed or cancelled sprints are closed to new tasks.</Text>
     </Card> : null}
   </ScrollView>;

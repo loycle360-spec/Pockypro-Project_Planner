@@ -1,12 +1,12 @@
 import { ReactNode, useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 import { Link, router, useFocusEffect } from 'expo-router';
-import { AlertTriangle, ArrowRight, CalendarDays, CheckCircle2, CircleAlert, FolderPlus, ListPlus, ShieldAlert } from 'lucide-react-native';
+import { AlertTriangle, ArrowRight, CalendarDays, CheckCircle2, CircleAlert, FolderKanban, FolderPlus, ListPlus, ShieldAlert } from 'lucide-react-native';
 import { Button, Card, HealthBadge, useTheme } from '@/components/ui';
 import { dashboardRepository, type DashboardMetrics } from '@/src/db/dashboard-repository';
 import { useProjectStore } from '@/src/stores/project-store';
 import { taskRepository } from '@/src/db/task-repository';
-import { formatDate, isPast } from '@/src/lib/dates';
+import { formatDate, isPast, todayKey } from '@/src/lib/dates';
 import type { TaskWithProject } from '@/src/types/project';
 import Svg, { Circle } from 'react-native-svg';
 
@@ -15,7 +15,7 @@ function Metric({ label, value, tone, icon, featured = false, footnote }: { labe
   return <View style={{ flex: 1, minWidth: 145, backgroundColor: featured ? c.primary : c.surface, borderRadius: 16, borderWidth: 1, borderColor: featured ? c.primary : c.border, padding: 14, gap: 10 }}>
     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>{icon}<Text style={{ color: featured ? c.primaryText : c.muted, fontSize: 11, fontWeight: '800', letterSpacing: .5, flex: 1 }}>{label.toUpperCase()}</Text><ArrowRight color={featured ? c.primaryText : c.primary} size={16} /></View>
     <Text selectable style={{ color: featured ? c.primaryText : tone, fontSize: 32, fontWeight: '800', fontVariant: ['tabular-nums'] }}>{value}</Text>
-    {footnote ? <Text style={{ color: featured ? '#E2F4E8' : c.muted, fontSize: 11 }}>{footnote}</Text> : null}
+    {footnote ? <Text style={{ color: featured ? c.primaryText : c.muted, fontSize: 11 }}>{footnote}</Text> : null}
   </View>;
 }
 
@@ -61,9 +61,9 @@ export default function Home() {
     return Array.from({ length: 7 }, (_, index) => {
       const date = new Date(today);
       date.setDate(today.getDate() - (6 - index));
-      const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-      const count = completedTasks.filter((task) => task.completedAt?.slice(0, 10) === key).length;
-      return { label: date.toLocaleDateString(undefined, { weekday: 'short' }).slice(0, 1), count, key };
+      const key = todayKey(date);
+      const count = completedTasks.filter((task) => task.completedAt && todayKey(new Date(task.completedAt)) === key).length;
+      return { label: date.toLocaleDateString(undefined, { weekday: 'short' }).slice(0, 1), fullDate: formatDate(key), count, key };
     });
   }, [completedTasks]);
   const maxActivity = Math.max(1, ...activity.map((day) => day.count));
@@ -82,7 +82,7 @@ export default function Home() {
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
       <Metric label="Total projects" value={projects.filter((p) => !p.archived).length} tone={c.primary} featured icon={<FolderPlus color={c.primaryText} size={18} />} footnote="Across your workspace" />
       <Metric label="Completed" value={completedProjects.length} tone={c.success} icon={<CheckCircle2 color={c.success} size={18} />} footnote="Projects delivered" />
-      <Metric label="Running projects" value={metrics?.activeProjects ?? active.length} tone={c.primary} icon={<TrendingUp color={c.primary} size={18} />} footnote="Not completed or cancelled" />
+      <Metric label="Running projects" value={metrics?.activeProjects ?? active.length} tone={c.primary} icon={<FolderKanban color={c.primary} size={18} />} footnote="Not completed or cancelled" />
       <Metric label="Overdue tasks" value={metrics?.overdueTasks ?? overdue.length} tone={overdue.length ? c.danger : c.success} icon={<CircleAlert color={overdue.length ? c.danger : c.success} size={18} />} footnote="Require attention" />
     </View>
 
@@ -109,7 +109,7 @@ export default function Home() {
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}><Text selectable style={{ color: c.text, fontSize: 19, fontWeight: '800' }}>Project activity</Text><Text style={{ color: c.muted, fontSize: 12 }}>Tasks completed · 7 days</Text></View>
       <Card>
         <View style={{ height: 116, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-around', gap: 10, paddingTop: 8 }}>
-          {activity.map((day, index) => <View key={day.key} style={{ flex: 1, height: '100%', alignItems: 'center', justifyContent: 'flex-end', gap: 7 }}>
+          {activity.map((day, index) => <View key={day.key} accessible accessibilityLabel={`${day.fullDate}: ${day.count} ${day.count === 1 ? 'task' : 'tasks'} completed`} style={{ flex: 1, height: '100%', alignItems: 'center', justifyContent: 'flex-end', gap: 7 }}>
             <View style={{ flex: 1, width: '100%', justifyContent: 'flex-end', alignItems: 'center' }}><View style={{ width: '70%', minHeight: 5, height: `${Math.max(5, day.count / maxActivity * 88)}%`, borderRadius: 12, backgroundColor: index === 6 ? c.primary : c.tint, borderWidth: 1, borderColor: index === 6 ? c.primary : c.success }} /></View>
             <Text style={{ color: c.muted, fontSize: 11 }}>{day.label}</Text>
           </View>)}
