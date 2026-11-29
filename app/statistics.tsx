@@ -3,7 +3,7 @@ import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { ArrowRight, BarChart3, CalendarDays, Clock3, FolderKanban, Users } from 'lucide-react-native';
 import { Button, Card, useTheme } from '@/components/ui';
-import { analyticsRepository, type AnalyticsOverview, type ProjectStatusCount, type ResourceAllocation } from '@/src/db/analytics-repository';
+import { analyticsRepository, type AnalyticsOverview, type DeliveryTrend, type ProjectStatusCount, type ResourceAllocation } from '@/src/db/analytics-repository';\nimport { activityRepository } from '@/src/db/activity-repository';\nimport type { ActivityEntry } from '@/src/types/project';
 import { sprintRepository } from '@/src/db/sprint-repository';
 import { formatDate } from '@/src/lib/dates';
 import type { Sprint } from '@/src/types/project';
@@ -22,7 +22,7 @@ export default function Statistics() {
   const c = useTheme();
   const [overview, setOverview] = useState<AnalyticsOverview | null>(null);
   const [statuses, setStatuses] = useState<ProjectStatusCount[]>([]);
-  const [resources, setResources] = useState<ResourceAllocation[]>([]);
+  const [resources, setResources] = useState<ResourceAllocation[]>([]);\n  const [trend, setTrend] = useState<DeliveryTrend | null>(null);\n  const [activity, setActivity] = useState<ActivityEntry[]>([]);
   const [sprints, setSprints] = useState<Sprint[]>([]);
   const [sprintProgress, setSprintProgress] = useState<Record<string, { total: number; completed: number }>>({});
   const [loading, setLoading] = useState(true);
@@ -30,9 +30,9 @@ export default function Statistics() {
   const load = useCallback(async () => {
     setLoading(true); setError(null);
     try {
-      const [summary, statusRows, resourceRows, sprintRows] = await Promise.all([analyticsRepository.overview(), analyticsRepository.projectStatuses(), analyticsRepository.resourceAllocations(), sprintRepository.list()]);
+      const [summary, statusRows, resourceRows, sprintRows, deliveryTrend, activityRows] = await Promise.all([analyticsRepository.overview(), analyticsRepository.projectStatuses(), analyticsRepository.resourceAllocations(), sprintRepository.list(), analyticsRepository.deliveryTrend(), activityRepository.list(undefined, 8)]);
       const progress = await Promise.all(sprintRows.map(async (sprint) => [sprint.id, await sprintRepository.summary(sprint.id)] as const));
-      setOverview(summary); setStatuses(statusRows); setResources(resourceRows); setSprints(sprintRows);
+      setOverview(summary); setStatuses(statusRows); setResources(resourceRows); setSprints(sprintRows); setTrend(deliveryTrend); setActivity(activityRows);
       setSprintProgress(Object.fromEntries(progress.map(([id, value]) => [id, { total: value.total, completed: value.completed }])));
     } catch { setError('Statistics could not be loaded. Your local project records have not been changed.'); }
     finally { setLoading(false); }
@@ -71,10 +71,21 @@ export default function Statistics() {
         {resources.length ? resources.slice(0, 6).map((resource) => <View key={resource.resourceName} style={{ gap: 4 }}><View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><Text style={{ color: c.text, fontSize: 12 }}>{resource.resourceName}</Text><Text style={{ color: c.text, fontSize: 12, fontWeight: '700' }}>{resource.allocatedHours.toFixed(1)} h</Text></View><View style={{ height: 7, borderRadius: 20, backgroundColor: c.tint, overflow: 'hidden' }}><View style={{ height: '100%', width: `${resource.allocatedHours / maxResource * 100}%`, backgroundColor: c.success, borderRadius: 20 }} /></View></View>) : <Text style={{ color: c.muted }}>No task resource allocations have been recorded yet.</Text>}
       </Card>
     </> : null}
+    {trend ? <Card>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Clock3 color={c.primary} size={19} /><Text style={{ color: c.text, fontSize: 17, fontWeight: '800' }}>Delivery trend</Text></View>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><Text style={{ color: c.muted }}>Tasks completed in last 14 days</Text><Text style={{ color: c.text, fontWeight: '800' }}>{trend.completedLast14Days}</Text></View>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><Text style={{ color: c.muted }}>Remaining open tasks</Text><Text style={{ color: c.text, fontWeight: '800' }}>{trend.remainingTasks}</Text></View>
+      <Text style={{ color: c.primary, fontWeight: '800', fontSize: 18 }}>{trend.estimatedDaysRemaining === null ? 'Not enough completion history' : `About ${trend.estimatedDaysRemaining} days at the recent pace`}</Text>
+      <Text style={{ color: c.muted, fontSize: 11, lineHeight: 16 }}>A simple historical run-rate indicator using task completions recorded in the last 14 days. It is not a committed finish-date forecast and does not account for task complexity, dependencies, holidays or future scope changes.</Text>
+    </Card> : null}
     <Card>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><CalendarDays color={c.primary} size={19} /><Text style={{ color: c.text, fontSize: 17, fontWeight: '800' }}>Sprint overview</Text></View>
       {sprints.length ? sprints.slice(0, 5).map((sprint) => { const progress = sprintProgress[sprint.id] ?? { total: 0, completed: 0 }; const pct = progress.total ? Math.round(progress.completed / progress.total * 100) : 0; return <View key={sprint.id} style={{ gap: 5 }}><Text style={{ color: c.text, fontWeight: '700' }}>{sprint.name}</Text><Text style={{ color: c.muted, fontSize: 11 }}>{sprint.status} · {formatDate(sprint.startDate)} – {formatDate(sprint.endDate)}</Text><View style={{ height: 7, borderRadius: 20, backgroundColor: c.tint, overflow: 'hidden' }}><View style={{ height: '100%', width: `${pct}%`, backgroundColor: c.primary }} /></View><Text style={{ color: c.muted, fontSize: 11 }}>{progress.completed}/{progress.total} tasks complete</Text></View>; }) : <Text style={{ color: c.muted }}>No sprints created yet.</Text>}
       <Button title="Manage sprints" variant="secondary" onPress={() => router.push("/sprints")} icon={<ArrowRight color={c.primary} size={17} />} />
+    </Card>
+    <Card>
+      <Text style={{ color: c.text, fontSize: 17, fontWeight: '800' }}>Recent project activity</Text>
+      {activity.length ? activity.map((entry) => <View key={entry.id} style={{ paddingVertical: 7, borderBottomWidth: 1, borderBottomColor: c.border, gap: 3 }}><Text style={{ color: c.text, fontSize: 12, fontWeight: '600' }}>{entry.summary}</Text><Text style={{ color: c.muted, fontSize: 10 }}>{entry.entityType} · {entry.occurredAt.replace('T', ' ').slice(0, 16)}</Text></View>) : <Text style={{ color: c.muted, fontSize: 12 }}>New task, milestone, risk, issue and resource events will appear here as activity is recorded.</Text>}
     </Card>
     <Card><View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Users color={c.primary} size={19} /><Text style={{ color: c.text, fontWeight: '800' }}>Resource planning</Text></View><Text style={{ color: c.muted, fontSize: 12, lineHeight: 18 }}>Workload reporting uses existing named task allocations. Capacity forecasting will become available when working calendars and individual availability are captured.</Text></Card>
   </ScrollView>;
