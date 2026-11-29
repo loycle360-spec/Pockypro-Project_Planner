@@ -4,7 +4,7 @@ import { palette, tokens } from '@/src/lib/design';
 
 export function useTheme() { return palette[useColorScheme() === 'dark' ? 'dark' : 'light']; }
 
-export function Card({ children }: { children: ReactNode }) { const c = useTheme(); return <View style={{ backgroundColor: c.surface, borderColor: c.border, borderWidth: 1, borderRadius: tokens.radius.sm, padding: tokens.space.md, gap: tokens.space.sm }}>{children}</View>; }
+export function Card({ children }: { children: ReactNode }) { const c = useTheme(); return <View style={{ backgroundColor: c.surface, borderColor: c.border, borderWidth: 1, borderRadius: tokens.radius.lg, padding: tokens.space.md, gap: tokens.space.sm }}>{children}</View>; }
 
 // Grey column-header strip, as used above every MS Project table.
 export function TableHeader({ columns }: { columns: { label: string; width?: number; flex?: number }[] }) { const c = useTheme(); return <View style={{ flexDirection: 'row', backgroundColor: c.header, borderWidth: 1, borderColor: c.border }}>{columns.map((col, i) => <View key={col.label} style={{ width: col.width, flex: col.flex, paddingVertical: 6, paddingHorizontal: 8, borderLeftWidth: i ? 1 : 0, borderLeftColor: c.border }}><Text style={{ color: c.text, fontWeight: '700', fontSize: tokens.font.small }}>{col.label}</Text></View>)}</View>; }
@@ -33,7 +33,7 @@ export function Button({ title, onPress, variant = 'primary', disabled = false, 
       borderColor: destructive ? c.danger : c.primary,
       paddingVertical: compact ? 8 : 12,
       paddingHorizontal: compact ? 12 : 16,
-      borderRadius: tokens.radius.sm,
+      borderRadius: tokens.radius.md,
       opacity: unavailable ? 0.55 : 1,
       transform: [{ scale: pressed && !unavailable ? 0.98 : 1 }],
       alignItems: 'center',
