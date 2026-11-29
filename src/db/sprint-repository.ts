@@ -1,5 +1,5 @@
 import { getDatabase } from '@/src/db/database';
-import { id } from '@/src/lib/id';
+import { id } from '@/src/lib/id';\nimport { isValidDateKey } from '@/src/lib/dates';
 import type { Sprint, SprintDraft, SprintStatus, SprintTaskSummary, Task } from '@/src/types/project';
 
 type SprintRow = { id: string; project_id: string; name: string; goal: string; start_date: string; end_date: string; status: SprintStatus; created_at: string; updated_at: string };
@@ -23,7 +23,7 @@ export const sprintRepository = {
   async create(projectId: string, draft: SprintDraft): Promise<Sprint> {
     const name = draft.name.trim();
     if (!name) throw new Error('Enter a sprint name.');
-    if (draft.startDate > draft.endDate) throw new Error('Sprint end date must be on or after its start date.');
+    if (!isValidDateKey(draft.startDate) || !isValidDateKey(draft.endDate)) throw new Error('Enter valid sprint dates in YYYY-MM-DD format.');\n    if (draft.startDate > draft.endDate) throw new Error('Sprint end date must be on or after its start date.');
     const db = await getDatabase();
     const now = new Date().toISOString();
     const sprint: Sprint = { id: id(), projectId, ...draft, name, goal: draft.goal.trim(), status: 'Planned', createdAt: now, updatedAt: now };
