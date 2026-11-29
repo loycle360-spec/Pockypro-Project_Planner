@@ -129,11 +129,38 @@ export async function migrateDatabase(database: SQLite.SQLiteDatabase): Promise<
           INSERT INTO activity_log(id, project_id, entity_type, entity_id, action, summary, occurred_at)
           VALUES (lower(hex(randomblob(16))), NEW.project_id, 'milestone', NEW.id, 'created', 'Milestone created: ' || NEW.name, datetime('now'));
         END;
+        CREATE TRIGGER trg_risk_created_activity AFTER INSERT ON risks
+        BEGIN
+          INSERT INTO activity_log(id, project_id, entity_type, entity_id, action, summary, occurred_at)
+          VALUES (lower(hex(randomblob(16))), NEW.project_id, 'risk', NEW.id, 'created', 'Risk recorded: ' || NEW.risk, datetime('now'));
+        END;
         CREATE TRIGGER trg_risk_status_activity AFTER UPDATE OF status ON risks
         WHEN OLD.status != NEW.status
         BEGIN
           INSERT INTO activity_log(id, project_id, entity_type, entity_id, action, summary, occurred_at)
           VALUES (lower(hex(randomblob(16))), NEW.project_id, 'risk', NEW.id, 'status_changed', 'Risk status changed: ' || NEW.risk || ' (' || OLD.status || ' → ' || NEW.status || ')', datetime('now'));
+        END;
+        CREATE TRIGGER trg_milestone_status_activity AFTER UPDATE OF status ON milestones
+        WHEN OLD.status != NEW.status
+        BEGIN
+          INSERT INTO activity_log(id, project_id, entity_type, entity_id, action, summary, occurred_at)
+          VALUES (lower(hex(randomblob(16))), NEW.project_id, 'milestone', NEW.id, 'status_changed', 'Milestone status changed: ' || NEW.name || ' (' || OLD.status || ' → ' || NEW.status || ')', datetime('now'));
+        END;
+        CREATE TRIGGER trg_issue_created_activity AFTER INSERT ON issues
+        BEGIN
+          INSERT INTO activity_log(id, project_id, entity_type, entity_id, action, summary, occurred_at)
+          VALUES (lower(hex(randomblob(16))), NEW.project_id, 'issue', NEW.id, 'created', 'Issue recorded: ' || NEW.title, datetime('now'));
+        END;
+        CREATE TRIGGER trg_issue_status_activity AFTER UPDATE OF status ON issues
+        WHEN OLD.status != NEW.status
+        BEGIN
+          INSERT INTO activity_log(id, project_id, entity_type, entity_id, action, summary, occurred_at)
+          VALUES (lower(hex(randomblob(16))), NEW.project_id, 'issue', NEW.id, 'status_changed', 'Issue status changed: ' || NEW.title || ' (' || OLD.status || ' → ' || NEW.status || ')', datetime('now'));
+        END;
+        CREATE TRIGGER trg_resource_allocation_activity AFTER INSERT ON task_resources
+        BEGIN
+          INSERT INTO activity_log(id, project_id, entity_type, entity_id, action, summary, occurred_at)
+          VALUES (lower(hex(randomblob(16))), NEW.project_id, 'resource', NEW.id, 'allocated', 'Resource allocated to task: ' || NEW.resource_name, datetime('now'));
         END;
         INSERT INTO schema_migrations(version) VALUES (6);`);
     });
