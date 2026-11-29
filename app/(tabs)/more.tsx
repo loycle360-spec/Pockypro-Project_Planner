@@ -1,4 +1,5 @@
 import { Pressable, ScrollView, Text, View } from 'react-native';
+import type { ReactNode } from 'react';
 import { Link } from 'expo-router';
 import { BarChart3, CalendarDays, ChevronRight, HelpCircle, Settings } from 'lucide-react-native';
 import { Card, useTheme } from '@/components/ui';
