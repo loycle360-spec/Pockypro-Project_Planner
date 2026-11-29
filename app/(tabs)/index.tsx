@@ -6,7 +6,7 @@ import { Button, Card, HealthBadge, useTheme } from '@/components/ui';
 import { dashboardRepository, type DashboardMetrics } from '@/src/db/dashboard-repository';
 import { useProjectStore } from '@/src/stores/project-store';
 import { taskRepository } from '@/src/db/task-repository';
-import { formatDate, isPast, todayKey } from '@/src/lib/dates';
+import { formatDate, isPast } from '@/src/lib/dates';
 import type { TaskWithProject } from '@/src/types/project';
 
 function Metric({ label, value, tone, icon, featured = false, footnote }: { label: string; value: number; tone: string; icon: ReactNode; featured?: boolean; footnote?: string }) {
@@ -48,7 +48,6 @@ export default function Home() {
   const active = projects.filter((p) => !p.archived && p.status !== 'Completed' && p.status !== 'Cancelled');
   const completedProjects = projects.filter((p) => !p.archived && p.status === 'Completed');
   const overdue = useMemo(() => tasks.filter((task) => task.status !== 'Done' && task.dueDate && isPast(task.dueDate)), [tasks]);
-  const openTasks = tasks.filter((task) => task.status !== 'Done');
   const completedTasks = tasks.filter((task) => task.status === 'Done');
   const inProgressTasks = tasks.filter((task) => task.status === 'In Progress');
   const completionRate = tasks.length ? Math.round(completedTasks.length / tasks.length * 100) : 0;
