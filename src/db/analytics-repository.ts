@@ -14,7 +14,7 @@ export interface AnalyticsOverview {
   allocatedCost: number;
 }
 export interface ProjectStatusCount { status: string; count: number; }
-export interface ResourceAllocation { resourceName: string; allocatedHours: number; allocatedCost: number; taskCount: number; }
+export interface ResourceAllocation { resourceName: string; allocatedHours: number; allocatedCost: number; taskCount: number; }\nexport interface DeliveryTrend { completedLast14Days: number; remainingTasks: number; estimatedDaysRemaining: number | null; }
 
 export const analyticsRepository = {
   async overview(): Promise<AnalyticsOverview> {
@@ -36,6 +36,16 @@ export const analyticsRepository = {
       totalTasks: Number(row?.totalTasks ?? 0), openTasks: Number(row?.openTasks ?? 0), completedTasks: Number(row?.completedTasks ?? 0), overdueTasks: Number(row?.overdueTasks ?? 0),
       upcomingMilestones: Number(row?.upcomingMilestones ?? 0), plannedHours: Number(row?.plannedHours ?? 0), allocatedHours: Number(row?.allocatedHours ?? 0), allocatedCost: Number(row?.allocatedCost ?? 0),
     };
+  },
+  async deliveryTrend(): Promise<DeliveryTrend> {
+    const db = await getDatabase();
+    const row = await db.getFirstAsync<{ completed_last_14_days: number; remaining_tasks: number }>(`SELECT
+      (SELECT COUNT(*) FROM tasks JOIN projects ON projects.id = tasks.project_id WHERE projects.archived = 0 AND tasks.status = 'Done' AND tasks.completed_at >= datetime('now','-14 days')) AS completed_last_14_days,
+      (SELECT COUNT(*) FROM tasks JOIN projects ON projects.id = tasks.project_id WHERE projects.archived = 0 AND tasks.status != 'Done') AS remaining_tasks`);
+    const completedLast14Days = Number(row?.completed_last_14_days ?? 0);
+    const remainingTasks = Number(row?.remaining_tasks ?? 0);
+    const dailyRate = completedLast14Days / 14;
+    return { completedLast14Days, remainingTasks, estimatedDaysRemaining: dailyRate > 0 ? Math.ceil(remainingTasks / dailyRate) : null };
   },
   async projectStatuses(): Promise<ProjectStatusCount[]> {
     const db = await getDatabase();
