@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
-import { Link, useFocusEffect } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { ArrowRight, BarChart3, CalendarDays, Clock3, FolderKanban, Users } from 'lucide-react-native';
 import { Button, Card, useTheme } from '@/components/ui';
 import { analyticsRepository, type AnalyticsOverview, type ProjectStatusCount, type ResourceAllocation } from '@/src/db/analytics-repository';
@@ -74,7 +74,7 @@ export default function Statistics() {
     <Card>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><CalendarDays color={c.primary} size={19} /><Text style={{ color: c.text, fontSize: 17, fontWeight: '800' }}>Sprint overview</Text></View>
       {sprints.length ? sprints.slice(0, 5).map((sprint) => { const progress = sprintProgress[sprint.id] ?? { total: 0, completed: 0 }; const pct = progress.total ? Math.round(progress.completed / progress.total * 100) : 0; return <View key={sprint.id} style={{ gap: 5 }}><Text style={{ color: c.text, fontWeight: '700' }}>{sprint.name}</Text><Text style={{ color: c.muted, fontSize: 11 }}>{sprint.status} · {formatDate(sprint.startDate)} – {formatDate(sprint.endDate)}</Text><View style={{ height: 7, borderRadius: 20, backgroundColor: c.tint, overflow: 'hidden' }}><View style={{ height: '100%', width: `${pct}%`, backgroundColor: c.primary }} /></View><Text style={{ color: c.muted, fontSize: 11 }}>{progress.completed}/{progress.total} tasks complete</Text></View>; }) : <Text style={{ color: c.muted }}>No sprints created yet.</Text>}
-      <Link href="/sprints" asChild><Button title="Manage sprints" variant="secondary" onPress={() => {}} icon={<ArrowRight color={c.primary} size={17} />} /></Link>
+      <Button title="Manage sprints" variant="secondary" onPress={() => router.push("/sprints")} icon={<ArrowRight color={c.primary} size={17} />} />
     </Card>
     <Card><View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Users color={c.primary} size={19} /><Text style={{ color: c.text, fontWeight: '800' }}>Resource planning</Text></View><Text style={{ color: c.muted, fontSize: 12, lineHeight: 18 }}>Workload reporting uses existing named task allocations. Capacity forecasting will become available when working calendars and individual availability are captured.</Text></Card>
   </ScrollView>;
