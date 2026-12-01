@@ -15,7 +15,12 @@ export function getDatabase(): Promise<SQLite.SQLiteDatabase> {
 
 async function openDatabase(): Promise<SQLite.SQLiteDatabase> {
   const database = await SQLite.openDatabaseAsync('pocket-project.db');
-  await database.execAsync('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
-  await migrateDatabase(database);
-  return database;
+  try {
+    await database.execAsync('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
+    await migrateDatabase(database);
+    return database;
+  } catch (error) {
+    await database.closeAsync().catch(() => undefined);
+    throw error;
+  }
 }

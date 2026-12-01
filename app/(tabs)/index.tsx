@@ -93,7 +93,7 @@ export default function Home() {
           <View style={{ width: 104, height: 104, alignItems: 'center', justifyContent: 'center' }}>
             <Svg width={104} height={104} viewBox="0 0 104 104" style={{ position: 'absolute' }}>
               <Circle cx={52} cy={52} r={43} stroke={c.tint} strokeWidth={10} fill="none" />
-              <Circle cx={52} cy={52} r={43} stroke={c.success} strokeWidth={10} fill="none" strokeLinecap="round" strokeDasharray={[270.18, 270.18]} strokeDashoffset={270.18 * (1 - completionRate / 100)} rotation={-90} origin="52, 52" />
+              <Circle cx={52} cy={52} r={43} stroke={c.success} strokeWidth={10} fill="none" strokeLinecap="round" strokeDasharray={[270.18, 270.18]} strokeDashoffset={270.18 * (1 - completionRate / 100)} transform="rotate(-90 52 52)" />
             </Svg>
             <Text style={{ color: c.text, fontSize: 23, fontWeight: '800' }}>{completionRate}%</Text><Text style={{ color: c.muted, fontSize: 10 }}>Complete</Text>
           </View>

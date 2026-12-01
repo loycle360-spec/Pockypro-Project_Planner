@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, ScrollView, Text, View } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system/legacy';
@@ -22,41 +22,85 @@ export default function Calendar() {
   const [progress, setProgress] = useState('');
   const [loading, setLoading] = useState(true);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    const list = await scheduleRepository.list();
-    setSchedules(list);
-    const current = active ? await scheduleRepository.get(active.id) : list[0] ?? null;
-    setActive(current);
-    setTasks(current ? await scheduleRepository.listTasks(current.id) : []);
-    setLoading(false);
-  }, [active]);
-  useFocusEffect(useCallback(() => { void load(); }, [load]));
+  const [loadError, setLoadError] = useState(false);
+  const activeId = useRef<string | null>(null);
+  const latestLoad = useRef(0);
 
-  const choose = async (schedule: Schedule) => { setActive(schedule); setSelected(null); setTasks(await scheduleRepository.listTasks(schedule.id)); };
-  const importSchedule = async () => {
-    const result = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true, type: ['text/xml', 'application/xml', 'application/vnd.ms-project', '*/*'] });
-    if (result.canceled) return;
-    const file = result.assets[0];
-    if (!file) return;
+  const load = useCallback(async (scheduleId = activeId.current) => {
+    const request = ++latestLoad.current;
+    setLoading(true);
+    setLoadError(false);
     try {
+      const list = await scheduleRepository.list();
+      const current = list.find((item) => item.id === scheduleId) ?? list[0] ?? null;
+      const currentTasks = current ? await scheduleRepository.listTasks(current.id) : [];
+      if (request !== latestLoad.current) return;
+      activeId.current = current?.id ?? null;
+      setSchedules(list);
+      setActive(current);
+      setTasks(currentTasks);
+    } catch {
+      if (request === latestLoad.current) setLoadError(true);
+    } finally {
+      if (request === latestLoad.current) setLoading(false);
+    }
+  }, []);
+  useFocusEffect(useCallback(() => {
+    void load();
+    return () => { latestLoad.current += 1; };
+  }, [load]));
+
+  const choose = (schedule: Schedule) => {
+    setSelected(null);
+    void load(schedule.id);
+  };
+  const importSchedule = async () => {
+    try {
+      const result = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true, type: ['text/xml', 'application/xml', 'application/vnd.ms-project', '*/*'] });
+      if (result.canceled) return;
+      const file = result.assets[0];
+      if (!file) return;
       if (file.name.toLowerCase().endsWith('.mpp')) { Alert.alert('MPP import', 'Native MPP parsing is not available in this offline Expo build yet. Export the plan as Microsoft Project XML and import the XML file here.'); return; }
       const xml = await FileSystem.readAsStringAsync(file.uri);
       const drafts = parseProjectXml(xml);
       if (!drafts.length) throw new Error('No tasks were found in this Project XML file.');
       const schedule = await scheduleRepository.createFromTasks(file.name.replace(/\.xml$/i, ''), file.name, 'xml', drafts);
-      setSchedules(await scheduleRepository.list()); setActive(schedule); setTasks(await scheduleRepository.listTasks(schedule.id));
+      setSelected(null);
+      await load(schedule.id);
     } catch (error) { Alert.alert('Unable to import schedule', error instanceof Error ? error.message : 'This file could not be read.'); }
   };
-  const saveTask = async () => { if (!selected) return; const next = Math.max(0, Math.min(100, Number(progress) || 0)); await scheduleRepository.updateTask(selected.id, { name: name.trim() || selected.name, progress: next }); setTasks(await scheduleRepository.listTasks(selected.scheduleId)); setSelected(null); };
-  const share = async () => { if (!active) return; const xml = await scheduleRepository.exportXml(active.id); const uri = `${FileSystem.cacheDirectory}${active.fileName.replace(/\.[^.]+$/, '')}-offline.xml`; await FileSystem.writeAsStringAsync(uri, xml); if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(uri, { mimeType: 'application/xml', dialogTitle: 'Share schedule XML' }); else Alert.alert('Saved offline', uri); };
+  const saveTask = async () => {
+    if (!selected) return;
+    const request = latestLoad.current;
+    try {
+      const next = Math.max(0, Math.min(100, Number(progress) || 0));
+      await scheduleRepository.updateTask(selected.id, { name: name.trim() || selected.name, progress: next });
+      setSelected((current) => current?.id === selected.id ? null : current);
+      if (request === latestLoad.current && activeId.current === selected.scheduleId) await load();
+    } catch {
+      Alert.alert('Unable to save task', 'Try again.');
+    }
+  };
+  const share = async () => {
+    if (!active) return;
+    try {
+      const xml = await scheduleRepository.exportXml(active.id);
+      const uri = `${FileSystem.cacheDirectory}${active.fileName.replace(/\.[^.]+$/, '')}-offline.xml`;
+      await FileSystem.writeAsStringAsync(uri, xml);
+      if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(uri, { mimeType: 'application/xml', dialogTitle: 'Share schedule XML' });
+      else Alert.alert('Saved offline', uri);
+    } catch {
+      Alert.alert('Unable to share schedule', 'Try exporting the schedule again.');
+    }
+  };
   const rows = useMemo<GanttRow[]>(() => { if (!active) return []; const dated = tasks.filter((task) => task.startDate || task.finishDate); const dates = dated.flatMap((task) => [task.startDate, task.finishDate]).filter((value): value is string => Boolean(value)).sort(); return [{ key: `schedule-${active.id}`, wbs: '1', name: active.name, kind: 'summary', start: dates[0] ?? todayKey(), end: dates[dates.length - 1] ?? todayKey(), critical: false, projectId: active.id }, ...tasks.map((task) => ({ key: task.id, wbs: task.wbsId, name: task.name, kind: task.isMilestone ? 'milestone' as const : 'task' as const, start: task.startDate, end: task.finishDate, critical: Boolean(task.finishDate && task.finishDate < todayKey() && task.progress < 100), projectId: active.id }))]; }, [active, tasks]);
 
   return <ScrollView contentInsetAdjustmentBehavior="automatic" showsVerticalScrollIndicator contentContainerStyle={{ padding: 12, gap: 12, backgroundColor: c.background, flexGrow: 1 }}>
     <View style={{ gap: 4 }}><Text selectable style={{ color: c.text, fontSize: 24, fontWeight: '800' }}>Offline schedules</Text><Text selectable style={{ color: c.muted }}>Open, edit and share Project XML plans without an account or network connection.</Text></View>
     <Button title="Import Project XML" onPress={() => void importSchedule()} />
     {loading ? <ActivityIndicator color={c.primary} /> : null}
-    {schedules.length ? <ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={{ gap: 8 }}>{schedules.map((schedule) => <Button key={schedule.id} title={schedule.name} variant={active?.id === schedule.id ? 'primary' : 'secondary'} onPress={() => void choose(schedule)} />)}</ScrollView> : <Card><Text selectable style={{ color: c.text, fontWeight: '700' }}>No offline schedules yet</Text><Text selectable style={{ color: c.muted }}>Export a Microsoft Project plan as XML, then import it here.</Text></Card>}
+    {loadError ? <Card><Text accessibilityRole="alert" style={{ color: c.danger }}>Unable to load schedules.</Text><Button title="Try again" onPress={() => void load()} /></Card> : null}
+    {schedules.length ? <ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={{ gap: 8 }}>{schedules.map((schedule) => <Button key={schedule.id} title={schedule.name} variant={active?.id === schedule.id ? 'primary' : 'secondary'} onPress={() => void choose(schedule)} />)}</ScrollView> : !loading && !loadError ? <Card><Text selectable style={{ color: c.text, fontWeight: '700' }}>No offline schedules yet</Text><Text selectable style={{ color: c.muted }}>Export a Microsoft Project plan as XML, then import it here.</Text></Card> : null}
     {active ? <>
       <Card><View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8, alignItems: 'center' }}><View style={{ flex: 1 }}><Text selectable style={{ color: c.text, fontWeight: '800', fontSize: 18 }}>{active.name}</Text><Text selectable style={{ color: c.muted }}>{active.fileName} · stored on this phone</Text></View><Button title="Share XML" variant="secondary" onPress={() => void share()} /></View></Card>
       {rows.length > 1 ? <ScrollView horizontal showsHorizontalScrollIndicator><Gantt rows={rows} today={todayKey()} onRowPress={(row) => { const task = tasks.find((item) => item.id === row.key); if (task) { setSelected(task); setName(task.name); setProgress(String(task.progress)); } }} /></ScrollView> : null}

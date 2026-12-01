@@ -36,7 +36,7 @@ export const projectRepository = {
       criticalRisks: counts?.critical_risks ?? 0,
       highPriorityIssues: counts?.high_priority_issues ?? 0,
     });
-    await db.runAsync('UPDATE projects SET health = ? WHERE id = ?', [health, projectId]);
+    await db.runAsync('UPDATE projects SET health = ? WHERE id = ? AND health != ?', [health, projectId, health]);
     return health;
   },
 };

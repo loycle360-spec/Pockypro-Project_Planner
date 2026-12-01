@@ -8,6 +8,12 @@ type TaskRow = { id: string; schedule_id: string; task_code: string; wbs_id: str
 const mapSchedule = (row: ScheduleRow): Schedule => ({ id: row.id, name: row.name, fileName: row.file_name, format: row.format, createdAt: row.created_at, updatedAt: row.updated_at });
 const mapTask = (row: TaskRow): ScheduleTask => ({ id: row.id, scheduleId: row.schedule_id, taskCode: row.task_code, wbsId: row.wbs_id, name: row.name, startDate: row.start_date, finishDate: row.finish_date, durationDays: row.duration_days, progress: row.progress, notes: row.notes, outlineLevel: row.outline_level, isMilestone: Boolean(row.is_milestone) });
 
+const insertTask = 'INSERT INTO schedule_tasks (id,schedule_id,task_code,wbs_id,name,start_date,finish_date,duration_days,progress,notes,outline_level,is_milestone) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)';
+const buildTask = (scheduleId: string, draft: ScheduleTaskDraft, next: number): ScheduleTask => ({
+  ...draft, id: id(), scheduleId, taskCode: `T-${String(next).padStart(3, '0')}`, wbsId: `${Math.max(1, draft.outlineLevel + 1)}.${next}`,
+});
+const taskValues = (task: ScheduleTask) => [task.id, task.scheduleId, task.taskCode, task.wbsId, task.name.trim(), task.startDate, task.finishDate, task.durationDays, task.progress, task.notes.trim(), task.outlineLevel, task.isMilestone ? 1 : 0];
+
 export const scheduleRepository = {
   async list(): Promise<Schedule[]> { const db = await getDatabase(); const rows = await db.getAllAsync<ScheduleRow>('SELECT * FROM schedules ORDER BY updated_at DESC'); return rows.map(mapSchedule); },
   async get(scheduleId: string): Promise<Schedule | null> { const db = await getDatabase(); const row = await db.getFirstAsync<ScheduleRow>('SELECT * FROM schedules WHERE id = ?', [scheduleId]); return row ? mapSchedule(row) : null; },
@@ -16,16 +22,26 @@ export const scheduleRepository = {
     const db = await getDatabase();
     const now = new Date().toISOString();
     const schedule: Schedule = { id: id(), name: name.trim() || 'Imported schedule', fileName, format, createdAt: now, updatedAt: now };
-    await db.runAsync('INSERT INTO schedules (id,name,file_name,format,created_at,updated_at) VALUES (?,?,?,?,?,?)', [schedule.id, schedule.name, schedule.fileName, schedule.format, now, now]);
-    for (const [index, draft] of drafts.entries()) await this.addTask(schedule.id, draft, index + 1, true);
+    await db.withExclusiveTransactionAsync(async (transaction) => {
+      await transaction.runAsync('INSERT INTO schedules (id,name,file_name,format,created_at,updated_at) VALUES (?,?,?,?,?,?)', [schedule.id, schedule.name, schedule.fileName, schedule.format, now, now]);
+      const statement = await transaction.prepareAsync(insertTask);
+      try {
+        for (const [index, draft] of drafts.entries()) {
+          await statement.executeAsync(taskValues(buildTask(schedule.id, draft, index + 1)));
+        }
+      } finally {
+        await statement.finalizeAsync();
+      }
+    });
     return schedule;
   },
   async addTask(scheduleId: string, draft: ScheduleTaskDraft, number?: number, skipTouch = false): Promise<ScheduleTask> {
     const db = await getDatabase();
-    const existing = await db.getAllAsync<{ task_code: string }>('SELECT task_code FROM schedule_tasks WHERE schedule_id = ?', [scheduleId]);
-    const next = number ?? (existing.reduce((max, row) => Math.max(max, Number(row.task_code.replace('T-', '')) || 0), 0) + 1);
-    const task: ScheduleTask = { id: id(), scheduleId, taskCode: `T-${String(next).padStart(3, '0')}`, wbsId: `${Math.max(1, draft.outlineLevel + 1)}.${next}`, ...draft };
-    await db.runAsync('INSERT INTO schedule_tasks (id,schedule_id,task_code,wbs_id,name,start_date,finish_date,duration_days,progress,notes,outline_level,is_milestone) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)', [task.id, task.scheduleId, task.taskCode, task.wbsId, task.name.trim(), task.startDate, task.finishDate, task.durationDays, task.progress, task.notes.trim(), task.outlineLevel, task.isMilestone ? 1 : 0]);
+    const current = number === undefined
+      ? await db.getFirstAsync<{ last_number: number | null }>("SELECT MAX(CAST(SUBSTR(task_code, 3) AS INTEGER)) AS last_number FROM schedule_tasks WHERE schedule_id = ?", [scheduleId])
+      : undefined;
+    const task = buildTask(scheduleId, draft, number ?? ((current?.last_number ?? 0) + 1));
+    await db.runAsync(insertTask, taskValues(task));
     if (!skipTouch) await db.runAsync('UPDATE schedules SET updated_at = ? WHERE id = ?', [new Date().toISOString(), scheduleId]);
     return task;
   },
