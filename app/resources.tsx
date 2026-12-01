@@ -34,7 +34,7 @@ export default function Resources() {
     <Card>
       <Text style={{ color: c.text, fontSize: 17, fontWeight: '800' }}>Add or update a resource</Text>
       <Field label="Resource name" value={name} onChangeText={setName} placeholder="Person or team name (must match task allocations)" />
-      <View style={{ flexDirection: 'row', gap: 8 }}><View style={{ flex: 1 }}><Field label="Weekly capacity (hours)" value={hours} onChangeText={setHours} keyboardType="decimal-pad" /></View><View style={{ flex: 1 }}><Field label="Working days / week" value={days} onChangeText={setDays} keyboardType="number-pad" /></View></View>
+      <View style={{ flexDirection: 'row', gap: 8 }}><View style={{ flex: 1 }}><Field label="Weekly capacity (hours)" value={hours} onChangeText={setHours} /></View><View style={{ flex: 1 }}><Field label="Working days / week" value={days} onChangeText={setDays} /></View></View>
       <Button title="Save resource capacity" icon={<UserPlus color={c.primaryText} size={17} />} onPress={() => void save()} disabled={!name.trim()} />
     </Card>
     <Card>
