@@ -1,5 +1,5 @@
-import { ReactNode } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View, useColorScheme } from 'react-native';
+import { ReactNode, useState } from 'react';
+import { ActivityIndicator, Modal, Pressable, ScrollView, Text, TextInput, View, useColorScheme } from 'react-native';
 import { palette, tokens } from '@/src/lib/design';
 
 export function useTheme() { return palette[useColorScheme() === 'dark' ? 'dark' : 'light']; }
@@ -54,7 +54,24 @@ export function HealthBadge({ health }: { health: string }) { const c = useTheme
 
 export function Field({ label, value, onChangeText, multiline = false, placeholder }: { label: string; value: string; onChangeText: (value: string) => void; multiline?: boolean; placeholder?: string }) { const c = useTheme(); return <View style={{ gap: 4 }}><Text selectable style={{ color: c.text, fontWeight: '600', fontSize: tokens.font.small }}>{label}</Text><TextInput accessibilityLabel={label} value={value} onChangeText={onChangeText} multiline={multiline} placeholder={placeholder ?? label} placeholderTextColor={c.muted} style={{ minHeight: multiline ? 88 : 44, padding: 10, color: c.text, borderWidth: 1, borderColor: c.border, borderRadius: tokens.radius.sm, textAlignVertical: multiline ? 'top' : 'center', backgroundColor: c.surface }} /></View>; }
 
-// Ribbon-style toggle strip: joined rectangular buttons, active one filled green.
-export function Segmented<T extends string>({ label, options, value, onChange, disabled = false }: { label: string; options: readonly T[]; value: T; onChange: (value: T) => void; disabled?: boolean }) { const c = useTheme(); return <View style={{ gap: 4 }}><Text selectable style={{ color: c.text, fontWeight: '600', fontSize: tokens.font.small }}>{label}</Text><ScrollView horizontal showsHorizontalScrollIndicator><View style={{ flexDirection: 'row', borderWidth: 1, borderColor: c.border, borderRadius: tokens.radius.sm, overflow: 'hidden' }}>{options.map((option, i) => { const active = option === value; return <Pressable key={option} accessibilityRole="button" accessibilityLabel={`${label}: ${option}`} disabled={disabled} accessibilityState={{ selected: active, disabled }} onPress={() => onChange(option)} style={({ pressed }) => ({ paddingVertical: 10, paddingHorizontal: 12, minHeight: 44, justifyContent: 'center', backgroundColor: active ? c.primary : c.header, borderLeftWidth: i ? 1 : 0, borderLeftColor: c.border, opacity: disabled || pressed ? .75 : 1 })}><Text style={{ color: active ? c.primaryText : c.text, fontWeight: '600', fontSize: tokens.font.small }}>{option}</Text></Pressable>; })}</View></ScrollView></View>; }
+// Compact native-feeling dropdown for statuses, filters, priorities, and other options.
+export function Segmented<T extends string>({ label, options, value, onChange, disabled = false }: { label: string; options: readonly T[]; value: T; onChange: (value: T) => void; disabled?: boolean }) {
+  const c = useTheme();
+  const [open, setOpen] = useState(false);
+  return <View style={{ gap: 4 }}>
+    <Text selectable style={{ color: c.text, fontWeight: '600', fontSize: tokens.font.small }}>{label}</Text>
+    <Pressable accessibilityRole="button" accessibilityLabel={`${label}: ${value}`} disabled={disabled} accessibilityState={{ expanded: open, disabled }} onPress={() => setOpen(true)} style={({ pressed }) => ({ minHeight: 48, paddingHorizontal: 12, borderWidth: 1, borderColor: c.border, borderRadius: tokens.radius.sm, backgroundColor: c.surface, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', opacity: disabled || pressed ? 0.75 : 1 })}>
+      <Text style={{ color: c.text, fontWeight: '600', fontSize: tokens.font.body }}>{value}</Text><Text style={{ color: c.primary, fontSize: 18 }}>▾</Text>
+    </Pressable>
+    <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`Close ${label} options`} onPress={() => setOpen(false)} style={{ flex: 1, justifyContent: 'center', padding: 20, backgroundColor: 'rgba(0,0,0,0.45)' }}>
+        <Pressable onPress={(event) => event.stopPropagation()} style={{ maxHeight: '80%', backgroundColor: c.surface, borderColor: c.border, borderWidth: 1, borderRadius: tokens.radius.md, padding: 8 }}>
+          <Text selectable style={{ color: c.text, fontWeight: '800', fontSize: tokens.font.title, padding: 10 }}>{label}</Text>
+          <ScrollView>{options.map((option) => { const active = option === value; return <Pressable key={option} accessibilityRole="radio" accessibilityLabel={`${label}: ${option}`} accessibilityState={{ checked: active }} onPress={() => { onChange(option); setOpen(false); }} style={({ pressed }) => ({ minHeight: 48, justifyContent: 'center', paddingHorizontal: 12, borderRadius: tokens.radius.sm, backgroundColor: active ? c.primary : pressed ? c.header : c.surface })}><Text style={{ color: active ? c.primaryText : c.text, fontWeight: active ? '800' : '600', fontSize: tokens.font.body }}>{option}</Text></Pressable>; })}</ScrollView>
+        </Pressable>
+      </Pressable>
+    </Modal>
+  </View>;
+}
 
 export function EmptyRow({ text }: { text: string }) { const c = useTheme(); return <Text selectable style={{ color: c.muted, fontStyle: 'italic' }}>{text}</Text>; }
