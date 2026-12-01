@@ -1,7 +1,7 @@
 /// <reference types="node" />
-import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
+import { DatabaseSync } from 'node:sqlite';
 import { getDatabase } from '@/src/db/database';
-import { migrateDatabase } from '@/src/db/migrations';
+import { migratedDatabase } from './sqlite-fixture';
 import { scheduleRepository } from '@/src/db/schedule-repository';
 import type { ScheduleTaskDraft } from '@/src/types/schedule';
 
@@ -16,33 +16,7 @@ describe('schedule imports', () => {
 
   beforeEach(async () => {
     sqlite = new DatabaseSync(':memory:');
-    const transaction = async (work: () => Promise<void>) => {
-      sqlite.exec('BEGIN');
-      try {
-        await work();
-        sqlite.exec('COMMIT');
-      } catch (error) {
-        sqlite.exec('ROLLBACK');
-        throw error;
-      }
-    };
-    const connection = {
-      runAsync: async (sql: string, params: SQLInputValue[]) => sqlite.prepare(sql).run(...params),
-      prepareAsync: async (sql: string) => {
-        const statement = sqlite.prepare(sql);
-        return { executeAsync: async (params: SQLInputValue[]) => statement.run(...params), finalizeAsync: async () => {} };
-      },
-    };
-    const db = {
-      ...connection,
-      execAsync: async (sql: string) => sqlite.exec(sql),
-      getFirstAsync: async (sql: string, params: SQLInputValue[] = []) => sqlite.prepare(sql).get(...params),
-      withTransactionAsync: transaction,
-      withExclusiveTransactionAsync: (work: (tx: typeof connection) => Promise<void>) =>
-        transaction(() => work(connection)),
-    };
-    const database = db as unknown as Awaited<ReturnType<typeof getDatabase>>;
-    await migrateDatabase(database);
+    const database = await migratedDatabase(sqlite);
     jest.mocked(getDatabase).mockResolvedValue(database);
   });
 

@@ -1,10 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, Text, View } from 'react-native';
-import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { CheckCircle2, Circle, Trash2 } from 'lucide-react-native';
 import { Button, Card, EmptyRow, Field, HealthBadge, Segmented, useTheme } from '@/components/ui';
 import { projectRepository } from '@/src/db/project-repository';
-import { taskRepository } from '@/src/db/task-repository';
 import { useProjectDetailStore } from '@/src/stores/project-detail-store';
 import { addDays, formatDate, normalizeDateInput, todayKey } from '@/src/lib/dates';
 import { issueStatuses, milestoneStatuses, projectPriorities, riskScale, riskStatuses } from '@/src/lib/options';
@@ -50,7 +49,9 @@ export default function ProjectDetail() {
   const c = useTheme();
   const { project, tasks, milestones, risks, issues, stakeholders, notes, loading, error, load, addTask, setTaskStatus, removeTask, addMilestone, setMilestoneStatus, removeMilestone, addRisk, setRiskStatus, removeRisk, addIssue, setIssueStatus, removeIssue, addStakeholder, removeStakeholder, addNote, removeNote } = useProjectDetailStore();
 
-  useEffect(() => { if (id) void load(id); }, [id, load]);
+  useFocusEffect(useCallback(() => { if (id) void load(id); }, [id, load]));
+  const savingTaskRef = useRef(false);
+  const [savingTask, setSavingTask] = useState(false);
   const [addingTask, setAddingTask] = useState(false);
   const [taskTitle, setTaskTitle] = useState('');
   const [taskDue, setTaskDue] = useState(todayKey());
@@ -78,21 +79,27 @@ export default function ProjectDetail() {
   const [noteBody, setNoteBody] = useState('');
 
   const saveTask = async () => {
+    if (savingTaskRef.current) return;
     const draft = { title: taskTitle, dueDate: taskDue.trim() || null, plannedStart: taskStart, plannedFinish: taskFinish, durationValue: Number(taskDuration), durationUnit: taskDurationUnit, plannedHours: Number(taskHours), plannedCost: Number(taskCost) };
     const err = validateTask(draft);
     if (err) { Alert.alert('Check this task', err); return; }
-    const created = await addTask(draft);
-    if (!created) return;
-    if (taskResource.trim()) await taskRepository.addResource(created.id, created.projectId, taskResource, Number(taskHours), Number(taskCost));
-    setTaskTitle('');
-    setTaskDue(taskFinish);
-    setTaskStart(taskFinish);
-    setTaskFinish(taskFinish);
-    setTaskDuration('1');
-    setTaskHours('8');
-    setTaskCost('0');
-    setTaskResource('');
-    setAddingTask(true);
+    savingTaskRef.current = true;
+    setSavingTask(true);
+    try {
+      if (!(await addTask(draft, taskResource))) return;
+      setTaskTitle('');
+      setTaskDue(taskFinish);
+      setTaskStart(taskFinish);
+      setTaskFinish(taskFinish);
+      setTaskDuration('1');
+      setTaskHours('8');
+      setTaskCost('0');
+      setTaskResource('');
+      setAddingTask(true);
+    } finally {
+      savingTaskRef.current = false;
+      setSavingTask(false);
+    }
   };
 
   useEffect(() => {
@@ -104,11 +111,12 @@ export default function ProjectDetail() {
     return () => clearTimeout(timer);
   }, [open]);
   const archive = () => Alert.alert('Archive project', 'Archived projects are hidden from your active list but not deleted.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Archive', style: 'destructive', onPress: () => { if (!id) return; void projectRepository.archive(id).then(() => router.replace('/(tabs)/projects')); } }]);
-  if (loading && !project) return <View style={{ flex: 1, justifyContent: 'center', backgroundColor: c.background }}><ActivityIndicator color={c.primary} /></View>;
-  if (!project) return <View style={{ flex: 1, justifyContent: 'center', backgroundColor: c.background, padding: 16 }}><Text selectable style={{ color: c.muted, textAlign: 'center' }}>{error ?? 'This project could not be found.'}</Text></View>;
+  if (loading && project?.id !== id) return <View style={{ flex: 1, justifyContent: 'center', backgroundColor: c.background }}><ActivityIndicator color={c.primary} /></View>;
+  if (!project || project.id !== id) return <View style={{ flex: 1, justifyContent: 'center', backgroundColor: c.background, padding: 16 }}><Text selectable style={{ color: c.muted, textAlign: 'center' }}>{error ?? 'This project could not be found.'}</Text>{error && id ? <Button title="Try again" onPress={() => void load(id)} /> : null}</View>;
 
   return <ScrollView contentInsetAdjustmentBehavior="automatic" showsVerticalScrollIndicator contentContainerStyle={{ padding: 16, gap: 12, backgroundColor: c.background }}>
     <Stack.Screen options={{ title: project.name }} />
+    {error ? <Card><Text accessibilityRole="alert" style={{ color: c.danger }}>{error}</Text></Card> : null}
     <Card><Text selectable style={{ color: c.text, fontSize: 24, fontWeight: '800' }}>{project.name}</Text><HealthBadge health={project.health} /><Text selectable style={{ color: c.muted }}>{project.description || 'No description has been added.'}</Text><View style={{ flexDirection: 'row', gap: 8 }}><View style={{ flex: 1 }}><Button title="Edit project" variant="secondary" onPress={() => router.push({ pathname: '/projects/edit/[id]', params: { id: project.id } })} /></View><View style={{ flex: 1 }}><Button title="Reports" variant="secondary" onPress={() => router.push({ pathname: '/projects/reports/[id]', params: { id: project.id } })} /></View><View style={{ flex: 1 }}><Button title="Archive project" variant="secondary" onPress={archive} /></View></View></Card>
     <Card><Text selectable style={{ color: c.text, fontWeight: '800' }}>Overview</Text><Text selectable style={{ color: c.muted }}>Status: {project.status}</Text><Text selectable style={{ color: c.muted }}>Priority: {project.priority}</Text><Text selectable style={{ color: c.muted }}>Methodology: {project.methodology}</Text><Text selectable style={{ color: c.muted }}>Target: {formatDate(project.targetDate)}</Text></Card>
     <Card><Text selectable style={{ color: c.text, fontWeight: '800' }}>Project brief</Text><Text selectable style={{ color: c.muted }}>Purpose: {project.purpose || 'Not yet defined'}</Text><Text selectable style={{ color: c.muted }}>Objectives: {project.objectives || 'Not yet defined'}</Text></Card>
@@ -123,7 +131,7 @@ export default function ProjectDetail() {
         <View style={{ flexDirection: 'row', gap: 8 }}><View style={{ flex: 1 }}><Field label="Duration" value={taskDuration} onChangeText={setTaskDuration} placeholder="1" /></View><View style={{ flex: 1 }}><Segmented label="Unit" options={['hours', 'days', 'weeks', 'months'] as const} value={taskDurationUnit} onChange={setTaskDurationUnit} /></View></View>
         <View style={{ flexDirection: 'row', gap: 8 }}><View style={{ flex: 1 }}><Field label="Planned man-hours" value={taskHours} onChangeText={setTaskHours} placeholder="8" /></View><View style={{ flex: 1 }}><Field label="Planned cost" value={taskCost} onChangeText={setTaskCost} placeholder="0" /></View></View>
         <Field label="Resource (optional)" value={taskResource} onChangeText={setTaskResource} placeholder="Person, team, or supplier" />
-        <View style={{ flexDirection: 'row', gap: 8 }}><View style={{ flex: 1 }}><Button title="Save Task" onPress={() => void saveTask()} /></View><View style={{ flex: 1 }}><Button title="Close" variant="secondary" onPress={() => setAddingTask(false)} /></View></View>
+        <View style={{ flexDirection: 'row', gap: 8 }}><View style={{ flex: 1 }}><Button title={savingTask ? "Saving…" : "Save Task"} disabled={savingTask} onPress={() => void saveTask()} /></View><View style={{ flex: 1 }}><Button title="Close" variant="secondary" onPress={() => setAddingTask(false)} /></View></View>
       </View> : null}
       {tasks.length ? tasks.map((task) => <View key={task.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
         <Pressable accessibilityRole="button" accessibilityLabel={`Mark ${task.title} as ${task.status === 'Done' ? 'not done' : 'done'}`} onPress={() => void setTaskStatus(task.id, task.status === 'Done' ? 'To Do' : 'Done')} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
