@@ -8,7 +8,7 @@ import { planningRepository } from '@/src/db/planning-repository';
 import { taskRepository } from '@/src/db/task-repository';
 import { addDays, formatDate, todayKey } from '@/src/lib/dates';
 import { useProjectStore } from '@/src/stores/project-store';
-import type { Sprint, SprintStatus, Task } from '@/src/types/project';
+import type { Sprint, SprintSnapshot, SprintStatus, Task } from '@/src/types/project';
 
 const sprintStatuses: readonly SprintStatus[] = ['Planned', 'Active', 'Completed', 'Cancelled'];
 
@@ -19,6 +19,7 @@ export default function Sprints() {
   const [selected, setSelected] = useState<Sprint | null>(null);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [assigned, setAssigned] = useState<Task[]>([]);
+  const [history, setHistory] = useState<SprintSnapshot[]>([]);
   const [projectId, setProjectId] = useState('');
   const [name, setName] = useState('');
   const [goal, setGoal] = useState('');
@@ -43,11 +44,13 @@ export default function Sprints() {
       const [nextAssigned, nextTasks] = current
         ? await Promise.all([sprintRepository.listTasks(sprintId), taskRepository.list(current.projectId), planningRepository.recordSprintSnapshot(sprintId)])
         : [[], []];
+      const nextHistory = current ? await planningRepository.sprintHistory(sprintId) : [];
       if (selection.current !== request) return;
       if (!current) selection.current = null;
       setSelected(current);
       setAssigned(nextAssigned);
       setTasks(nextTasks);
+      setHistory(nextHistory);
       request.ready = current !== null;
       setDetailsState(request.ready ? 'ready' : 'loading');
     } catch {
@@ -78,6 +81,7 @@ export default function Sprints() {
     setSelected(sprint);
     setAssigned([]);
     setTasks([]);
+    setHistory([]);
     void loadDetails(sprint.id);
   };
   const createSprint = async () => {
@@ -154,6 +158,8 @@ export default function Sprints() {
       {!detailsReady ? <Text style={{ color: c.muted }} accessibilityLiveRegion="polite">{detailsState === 'error' ? 'Could not load details. Open the sprint again to retry.' : 'Loading sprint details…'}</Text> : null}
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><Text style={{ color: c.muted }}>Sprint progress</Text><Text style={{ color: c.text, fontWeight: '800' }}>{done}/{assigned.length} tasks · {percent}%</Text></View>
       <View style={{ height: 9, borderRadius: 20, backgroundColor: c.tint, overflow: 'hidden' }}><View style={{ height: '100%', width: `${percent}%`, backgroundColor: c.success }} /></View>
+      <Text style={{ color: c.text, fontWeight: '800' }}>Sprint burndown history</Text>
+      {history.length > 1 ? history.map((point) => <View key={point.snapshotDate} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 4 }}><Text style={{ color: c.muted, fontSize: 11 }}>{formatDate(point.snapshotDate)}</Text><Text style={{ color: c.text, fontSize: 11, fontWeight: '700' }}>{point.totalTasks - point.completedTasks} remaining · {point.completedHours.toFixed(1)} h complete</Text></View>) : <Text style={{ color: c.muted, fontSize: 11 }}>Daily history builds as tasks are added, completed or removed on different days. Historical velocity is not available until multiple dated snapshots exist.</Text>}
       <Text style={{ color: c.text, fontWeight: '800' }}>Sprint backlog</Text>
       {assigned.length ? assigned.map((task) => <View key={task.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 7, borderBottomWidth: 1, borderBottomColor: c.border }}><CheckCircle2 color={task.status === 'Done' ? c.success : c.muted} size={17} /><View style={{ flex: 1 }}><Text style={{ color: c.text, fontWeight: '600' }}>{task.taskCode} · {task.title}</Text><Text style={{ color: c.muted, fontSize: 11 }}>{task.status} · {task.plannedHours} planned hours</Text></View><Button title="Remove" compact variant="tertiary" disabled={!detailsReady} onPress={() => void removeTask(task)} /></View>) : detailsReady ? <Text style={{ color: c.muted }}>No tasks assigned to this sprint yet.</Text> : null}
       <Text style={{ color: c.text, fontWeight: '800', marginTop: 6 }}>Add project tasks</Text>
