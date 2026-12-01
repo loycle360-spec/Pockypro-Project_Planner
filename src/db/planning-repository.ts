@@ -35,8 +35,8 @@ export const planningRepository = {
       FROM resource_profiles rp
       LEFT JOIN task_resources tr ON tr.resource_name = rp.resource_name
       LEFT JOIN tasks t ON t.id = tr.task_id AND t.planned_start <= date('now','+6 days') AND COALESCE(NULLIF(t.planned_finish,''), t.planned_start) >= date('now')
-      LEFT JOIN projects p ON p.id = t.project_id AND p.archived = 0
-      WHERE rp.active = 1 GROUP BY rp.resource_name ORDER BY rp.resource_name COLLATE NOCASE`);
+      LEFT JOIN projects p ON p.id = t.project_id
+      WHERE rp.active = 1 AND (p.id IS NULL OR p.archived = 0) GROUP BY rp.resource_name ORDER BY rp.resource_name COLLATE NOCASE`);
     return rows.map((row) => {
       const profile = mapProfile(row);
       const allocatedHours = Number(row.allocated_hours);
