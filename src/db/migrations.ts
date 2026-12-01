@@ -167,4 +167,30 @@ export async function migrateDatabase(database: SQLite.SQLiteDatabase): Promise<
     version = 6;
   }
 
+  if (version < 7) {
+    await database.withTransactionAsync(async () => {
+      await database.execAsync(`CREATE TABLE resource_profiles (
+          resource_name TEXT PRIMARY KEY NOT NULL,
+          weekly_capacity_hours REAL NOT NULL CHECK (weekly_capacity_hours >= 0),
+          working_days_per_week INTEGER NOT NULL DEFAULT 5 CHECK (working_days_per_week BETWEEN 1 AND 7),
+          active INTEGER NOT NULL DEFAULT 1,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+        CREATE TABLE sprint_snapshots (
+          id TEXT PRIMARY KEY NOT NULL,
+          sprint_id TEXT NOT NULL REFERENCES sprints(id) ON DELETE CASCADE,
+          snapshot_date TEXT NOT NULL,
+          total_tasks INTEGER NOT NULL,
+          completed_tasks INTEGER NOT NULL,
+          planned_hours REAL NOT NULL,
+          completed_hours REAL NOT NULL,
+          UNIQUE(sprint_id, snapshot_date)
+        );
+        CREATE INDEX idx_sprint_snapshots_date ON sprint_snapshots(sprint_id, snapshot_date);
+        INSERT INTO schema_migrations(version) VALUES (7);`);
+    });
+    version = 7;
+  }
+
 }
