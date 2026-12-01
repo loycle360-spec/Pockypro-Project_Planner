@@ -6,11 +6,6 @@
   "orientation": "portrait",
   "userInterfaceStyle": "automatic",
   "icon": "./assets/branding/origentek-logo.png",
-  "splash": {
-    "image": "./assets/branding/origentek-splash.png",
-    "resizeMode": "contain",
-    "backgroundColor": "#061c16"
-  },
   "web": {
     "favicon": "./assets/branding/origentek-favicon.png"
   },
@@ -23,7 +18,14 @@
     "plugins": [
       "expo-router",
       "expo-sqlite",
-      "expo-splash-screen",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/branding/origentek-splash.png",
+          "resizeMode": "contain",
+          "backgroundColor": "#061c16"
+        }
+      ],
       [
         "expo-build-properties",
         {

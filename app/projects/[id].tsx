@@ -95,7 +95,14 @@ export default function ProjectDetail() {
     setAddingTask(true);
   };
 
-  useEffect(() => { if (open === 'task') setAddingTask(true); else if (open === 'risk') setAddingRisk(true); else if (open === 'milestone') setAddingMilestone(true); }, [open]);
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (open === 'task') setAddingTask(true);
+      else if (open === 'risk') setAddingRisk(true);
+      else if (open === 'milestone') setAddingMilestone(true);
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [open]);
   const archive = () => Alert.alert('Archive project', 'Archived projects are hidden from your active list but not deleted.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Archive', style: 'destructive', onPress: () => { if (!id) return; void projectRepository.archive(id).then(() => router.replace('/(tabs)/projects')); } }]);
   if (loading && !project) return <View style={{ flex: 1, justifyContent: 'center', backgroundColor: c.background }}><ActivityIndicator color={c.primary} /></View>;
   if (!project) return <View style={{ flex: 1, justifyContent: 'center', backgroundColor: c.background, padding: 16 }}><Text selectable style={{ color: c.muted, textAlign: 'center' }}>{error ?? 'This project could not be found.'}</Text></View>;

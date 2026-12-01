@@ -5,12 +5,10 @@ import { ArrowRight, CalendarDays, Clock3, FolderKanban, ListPlus } from 'lucide
 import { Button, Card, useTheme } from '@/components/ui';
 import { analyticsRepository, type AnalyticsOverview, type DeliveryTrend, type ProjectStatusCount, type ResourceAllocation } from '@/src/db/analytics-repository';
 import { activityRepository } from '@/src/db/activity-repository';
-import type { ActivityEntry } from '@/src/types/project';
+import type { ActivityEntry, ResourceCapacitySummary, Sprint, SprintSnapshot } from '@/src/types/project';
 import { sprintRepository } from '@/src/db/sprint-repository';
 import { planningRepository } from '@/src/db/planning-repository';
-import type { ResourceCapacitySummary, SprintSnapshot } from '@/src/types/project';
 import { formatDate } from '@/src/lib/dates';
-import type { Sprint } from '@/src/types/project';
 
 function Stat({ label, value, note }: { label: string; value: string | number; note: string }) {
   const c = useTheme();

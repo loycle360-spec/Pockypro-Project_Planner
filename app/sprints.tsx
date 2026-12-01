@@ -75,7 +75,12 @@ export default function Sprints() {
     const sprintId = selection.current?.sprintId;
     if (sprintId) void loadDetails(sprintId);
   }, [loadProjects, refreshList, loadDetails]));
-  useEffect(() => { if (!projectId && projects.length) setProjectId(projects.find((project) => !project.archived)?.id ?? ''); }, [projects, projectId]);
+  useEffect(() => {
+    if (!projectId && projects.length) {
+      const timer = setTimeout(() => setProjectId(projects.find((project) => !project.archived)?.id ?? ''), 0);
+      return () => clearTimeout(timer);
+    }
+  }, [projects, projectId]);
 
   const chooseSprint = (sprint: Sprint) => {
     setSelected(sprint);
