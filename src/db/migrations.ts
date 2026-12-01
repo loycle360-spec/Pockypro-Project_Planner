@@ -193,4 +193,43 @@ export async function migrateDatabase(database: SQLite.SQLiteDatabase): Promise<
     version = 7;
   }
 
+  if (version < 8) {
+    await database.withTransactionAsync(async () => {
+      await database.execAsync(`CREATE TRIGGER trg_sprint_snapshot_task_status AFTER UPDATE OF status ON tasks
+        WHEN OLD.status != NEW.status
+        BEGIN
+          INSERT INTO sprint_snapshots(id,sprint_id,snapshot_date,total_tasks,completed_tasks,planned_hours,completed_hours)
+          SELECT lower(hex(randomblob(16))), s.id, date('now','localtime'), COUNT(*),
+            SUM(CASE WHEN t.status='Done' THEN 1 ELSE 0 END), COALESCE(SUM(t.planned_hours),0),
+            COALESCE(SUM(CASE WHEN t.status='Done' THEN t.planned_hours ELSE 0 END),0)
+          FROM sprint_tasks st JOIN sprints s ON s.id=st.sprint_id JOIN tasks t ON t.id=st.task_id
+          WHERE st.sprint_id IN (SELECT sprint_id FROM sprint_tasks WHERE task_id=NEW.id)
+          GROUP BY s.id
+          ON CONFLICT(sprint_id,snapshot_date) DO UPDATE SET total_tasks=excluded.total_tasks, completed_tasks=excluded.completed_tasks, planned_hours=excluded.planned_hours, completed_hours=excluded.completed_hours;
+        END;
+        CREATE TRIGGER trg_sprint_snapshot_task_added AFTER INSERT ON sprint_tasks
+        BEGIN
+          INSERT INTO sprint_snapshots(id,sprint_id,snapshot_date,total_tasks,completed_tasks,planned_hours,completed_hours)
+          SELECT lower(hex(randomblob(16))), s.id, date('now','localtime'), COUNT(*),
+            SUM(CASE WHEN t.status='Done' THEN 1 ELSE 0 END), COALESCE(SUM(t.planned_hours),0),
+            COALESCE(SUM(CASE WHEN t.status='Done' THEN t.planned_hours ELSE 0 END),0)
+          FROM sprint_tasks st JOIN sprints s ON s.id=st.sprint_id JOIN tasks t ON t.id=st.task_id
+          WHERE st.sprint_id=NEW.sprint_id GROUP BY s.id
+          ON CONFLICT(sprint_id,snapshot_date) DO UPDATE SET total_tasks=excluded.total_tasks, completed_tasks=excluded.completed_tasks, planned_hours=excluded.planned_hours, completed_hours=excluded.completed_hours;
+        END;
+        CREATE TRIGGER trg_sprint_snapshot_task_removed AFTER DELETE ON sprint_tasks
+        BEGIN
+          INSERT INTO sprint_snapshots(id,sprint_id,snapshot_date,total_tasks,completed_tasks,planned_hours,completed_hours)
+          SELECT lower(hex(randomblob(16))), s.id, date('now','localtime'), COUNT(*),
+            COALESCE(SUM(CASE WHEN t.status='Done' THEN 1 ELSE 0 END),0), COALESCE(SUM(t.planned_hours),0),
+            COALESCE(SUM(CASE WHEN t.status='Done' THEN t.planned_hours ELSE 0 END),0)
+          FROM sprints s LEFT JOIN sprint_tasks st ON st.sprint_id=s.id LEFT JOIN tasks t ON t.id=st.task_id
+          WHERE s.id=OLD.sprint_id GROUP BY s.id
+          ON CONFLICT(sprint_id,snapshot_date) DO UPDATE SET total_tasks=excluded.total_tasks, completed_tasks=excluded.completed_tasks, planned_hours=excluded.planned_hours, completed_hours=excluded.completed_hours;
+        END;
+        INSERT INTO schema_migrations(version) VALUES (8);`);
+    });
+    version = 8;
+  }
+
 }
