@@ -68,3 +68,8 @@ export interface ActivityEntry {
   summary: string;
   occurredAt: string;
 }
+
+
+export interface ResourceProfile { resourceName: string; weeklyCapacityHours: number; workingDaysPerWeek: number; active: boolean; createdAt: string; updatedAt: string; }
+export interface ResourceCapacitySummary { resourceName: string; weeklyCapacityHours: number; allocatedHours: number; utilisationPercent: number; overAllocated: boolean; taskCount: number; }
+export interface SprintSnapshot { snapshotDate: string; totalTasks: number; completedTasks: number; plannedHours: number; completedHours: number; }
