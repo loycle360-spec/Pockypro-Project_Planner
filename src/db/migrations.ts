@@ -81,4 +81,155 @@ export async function migrateDatabase(database: SQLite.SQLiteDatabase): Promise<
         INSERT INTO schema_migrations(version) VALUES (5);`);
     });
   }
+
+  if (version < 6) {
+    await database.withTransactionAsync(async () => {
+      await database.execAsync(`CREATE TABLE sprints (
+          id TEXT PRIMARY KEY NOT NULL,
+          project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+          name TEXT NOT NULL,
+          goal TEXT NOT NULL DEFAULT '',
+          start_date TEXT NOT NULL,
+          end_date TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'Planned',
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+        CREATE TABLE sprint_tasks (
+          sprint_id TEXT NOT NULL REFERENCES sprints(id) ON DELETE CASCADE,
+          task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+          added_at TEXT NOT NULL,
+          PRIMARY KEY(sprint_id, task_id)
+        );
+        CREATE TABLE activity_log (
+          id TEXT PRIMARY KEY NOT NULL,
+          project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+          entity_type TEXT NOT NULL,
+          entity_id TEXT NOT NULL,
+          action TEXT NOT NULL,
+          summary TEXT NOT NULL,
+          occurred_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_sprints_project_dates ON sprints(project_id, start_date, end_date);
+        CREATE INDEX idx_sprint_tasks_task ON sprint_tasks(task_id);
+        CREATE INDEX idx_activity_project_date ON activity_log(project_id, occurred_at DESC);
+        CREATE TRIGGER trg_task_created_activity AFTER INSERT ON tasks
+        BEGIN
+          INSERT INTO activity_log(id, project_id, entity_type, entity_id, action, summary, occurred_at)
+          VALUES (lower(hex(randomblob(16))), NEW.project_id, 'task', NEW.id, 'created', 'Task created: ' || NEW.title, datetime('now'));
+        END;
+        CREATE TRIGGER trg_task_status_activity AFTER UPDATE OF status ON tasks
+        WHEN OLD.status != NEW.status
+        BEGIN
+          INSERT INTO activity_log(id, project_id, entity_type, entity_id, action, summary, occurred_at)
+          VALUES (lower(hex(randomblob(16))), NEW.project_id, 'task', NEW.id, 'status_changed', 'Task status changed: ' || NEW.title || ' (' || OLD.status || ' → ' || NEW.status || ')', datetime('now'));
+        END;
+        CREATE TRIGGER trg_milestone_created_activity AFTER INSERT ON milestones
+        BEGIN
+          INSERT INTO activity_log(id, project_id, entity_type, entity_id, action, summary, occurred_at)
+          VALUES (lower(hex(randomblob(16))), NEW.project_id, 'milestone', NEW.id, 'created', 'Milestone created: ' || NEW.name, datetime('now'));
+        END;
+        CREATE TRIGGER trg_risk_created_activity AFTER INSERT ON risks
+        BEGIN
+          INSERT INTO activity_log(id, project_id, entity_type, entity_id, action, summary, occurred_at)
+          VALUES (lower(hex(randomblob(16))), NEW.project_id, 'risk', NEW.id, 'created', 'Risk recorded: ' || NEW.risk, datetime('now'));
+        END;
+        CREATE TRIGGER trg_risk_status_activity AFTER UPDATE OF status ON risks
+        WHEN OLD.status != NEW.status
+        BEGIN
+          INSERT INTO activity_log(id, project_id, entity_type, entity_id, action, summary, occurred_at)
+          VALUES (lower(hex(randomblob(16))), NEW.project_id, 'risk', NEW.id, 'status_changed', 'Risk status changed: ' || NEW.risk || ' (' || OLD.status || ' → ' || NEW.status || ')', datetime('now'));
+        END;
+        CREATE TRIGGER trg_milestone_status_activity AFTER UPDATE OF status ON milestones
+        WHEN OLD.status != NEW.status
+        BEGIN
+          INSERT INTO activity_log(id, project_id, entity_type, entity_id, action, summary, occurred_at)
+          VALUES (lower(hex(randomblob(16))), NEW.project_id, 'milestone', NEW.id, 'status_changed', 'Milestone status changed: ' || NEW.name || ' (' || OLD.status || ' → ' || NEW.status || ')', datetime('now'));
+        END;
+        CREATE TRIGGER trg_issue_created_activity AFTER INSERT ON issues
+        BEGIN
+          INSERT INTO activity_log(id, project_id, entity_type, entity_id, action, summary, occurred_at)
+          VALUES (lower(hex(randomblob(16))), NEW.project_id, 'issue', NEW.id, 'created', 'Issue recorded: ' || NEW.title, datetime('now'));
+        END;
+        CREATE TRIGGER trg_issue_status_activity AFTER UPDATE OF status ON issues
+        WHEN OLD.status != NEW.status
+        BEGIN
+          INSERT INTO activity_log(id, project_id, entity_type, entity_id, action, summary, occurred_at)
+          VALUES (lower(hex(randomblob(16))), NEW.project_id, 'issue', NEW.id, 'status_changed', 'Issue status changed: ' || NEW.title || ' (' || OLD.status || ' → ' || NEW.status || ')', datetime('now'));
+        END;
+        CREATE TRIGGER trg_resource_allocation_activity AFTER INSERT ON task_resources
+        BEGIN
+          INSERT INTO activity_log(id, project_id, entity_type, entity_id, action, summary, occurred_at)
+          VALUES (lower(hex(randomblob(16))), NEW.project_id, 'resource', NEW.id, 'allocated', 'Resource allocated to task: ' || NEW.resource_name, datetime('now'));
+        END;
+        INSERT INTO schema_migrations(version) VALUES (6);`);
+    });
+    version = 6;
+  }
+
+  if (version < 7) {
+    await database.withTransactionAsync(async () => {
+      await database.execAsync(`CREATE TABLE resource_profiles (
+          resource_name TEXT PRIMARY KEY NOT NULL,
+          weekly_capacity_hours REAL NOT NULL CHECK (weekly_capacity_hours >= 0),
+          working_days_per_week INTEGER NOT NULL DEFAULT 5 CHECK (working_days_per_week BETWEEN 1 AND 7),
+          active INTEGER NOT NULL DEFAULT 1,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+        CREATE TABLE sprint_snapshots (
+          id TEXT PRIMARY KEY NOT NULL,
+          sprint_id TEXT NOT NULL REFERENCES sprints(id) ON DELETE CASCADE,
+          snapshot_date TEXT NOT NULL,
+          total_tasks INTEGER NOT NULL,
+          completed_tasks INTEGER NOT NULL,
+          planned_hours REAL NOT NULL,
+          completed_hours REAL NOT NULL,
+          UNIQUE(sprint_id, snapshot_date)
+        );
+        CREATE INDEX idx_sprint_snapshots_date ON sprint_snapshots(sprint_id, snapshot_date);
+        INSERT INTO schema_migrations(version) VALUES (7);`);
+    });
+    version = 7;
+  }
+
+  if (version < 8) {
+    await database.withTransactionAsync(async () => {
+      await database.execAsync(`CREATE TRIGGER trg_sprint_snapshot_task_status AFTER UPDATE OF status ON tasks
+        WHEN OLD.status != NEW.status
+        BEGIN
+          INSERT INTO sprint_snapshots(id,sprint_id,snapshot_date,total_tasks,completed_tasks,planned_hours,completed_hours)
+          SELECT lower(hex(randomblob(16))), s.id, date('now','localtime'), COUNT(*),
+            SUM(CASE WHEN t.status='Done' THEN 1 ELSE 0 END), COALESCE(SUM(t.planned_hours),0),
+            COALESCE(SUM(CASE WHEN t.status='Done' THEN t.planned_hours ELSE 0 END),0)
+          FROM sprint_tasks st JOIN sprints s ON s.id=st.sprint_id JOIN tasks t ON t.id=st.task_id
+          WHERE st.sprint_id IN (SELECT sprint_id FROM sprint_tasks WHERE task_id=NEW.id)
+          GROUP BY s.id
+          ON CONFLICT(sprint_id,snapshot_date) DO UPDATE SET total_tasks=excluded.total_tasks, completed_tasks=excluded.completed_tasks, planned_hours=excluded.planned_hours, completed_hours=excluded.completed_hours;
+        END;
+        CREATE TRIGGER trg_sprint_snapshot_task_added AFTER INSERT ON sprint_tasks
+        BEGIN
+          INSERT INTO sprint_snapshots(id,sprint_id,snapshot_date,total_tasks,completed_tasks,planned_hours,completed_hours)
+          SELECT lower(hex(randomblob(16))), s.id, date('now','localtime'), COUNT(*),
+            SUM(CASE WHEN t.status='Done' THEN 1 ELSE 0 END), COALESCE(SUM(t.planned_hours),0),
+            COALESCE(SUM(CASE WHEN t.status='Done' THEN t.planned_hours ELSE 0 END),0)
+          FROM sprint_tasks st JOIN sprints s ON s.id=st.sprint_id JOIN tasks t ON t.id=st.task_id
+          WHERE st.sprint_id=NEW.sprint_id GROUP BY s.id
+          ON CONFLICT(sprint_id,snapshot_date) DO UPDATE SET total_tasks=excluded.total_tasks, completed_tasks=excluded.completed_tasks, planned_hours=excluded.planned_hours, completed_hours=excluded.completed_hours;
+        END;
+        CREATE TRIGGER trg_sprint_snapshot_task_removed AFTER DELETE ON sprint_tasks
+        BEGIN
+          INSERT INTO sprint_snapshots(id,sprint_id,snapshot_date,total_tasks,completed_tasks,planned_hours,completed_hours)
+          SELECT lower(hex(randomblob(16))), s.id, date('now','localtime'), COUNT(*),
+            COALESCE(SUM(CASE WHEN t.status='Done' THEN 1 ELSE 0 END),0), COALESCE(SUM(t.planned_hours),0),
+            COALESCE(SUM(CASE WHEN t.status='Done' THEN t.planned_hours ELSE 0 END),0)
+          FROM sprints s LEFT JOIN sprint_tasks st ON st.sprint_id=s.id LEFT JOIN tasks t ON t.id=st.task_id
+          WHERE s.id=OLD.sprint_id GROUP BY s.id
+          ON CONFLICT(sprint_id,snapshot_date) DO UPDATE SET total_tasks=excluded.total_tasks, completed_tasks=excluded.completed_tasks, planned_hours=excluded.planned_hours, completed_hours=excluded.completed_hours;
+        END;
+        INSERT INTO schema_migrations(version) VALUES (8);`);
+    });
+    version = 8;
+  }
+
 }

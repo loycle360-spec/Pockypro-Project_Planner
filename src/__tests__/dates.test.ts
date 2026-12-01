@@ -1,10 +1,14 @@
-import { formatDate, isPast, isValidDateKey, todayKey } from '@/src/lib/dates';
+import { addDays, formatDate, isPast, isValidDateKey, todayKey } from '@/src/lib/dates';
 import { validateMilestone, validateTask } from '@/src/lib/validation';
 
 describe('calendar dates', () => {
   it('uses the device calendar day', () => {
     const localDate = new Date(2026, 0, 1, 0, 30);
     expect(todayKey(localDate)).toBe('2026-01-01');
+  });
+
+  it('adds calendar days across a clock change', () => {
+    expect(addDays('2026-03-01', 13)).toBe('2026-03-14');
   });
 
   it('validates real calendar dates and leap years', () => {
