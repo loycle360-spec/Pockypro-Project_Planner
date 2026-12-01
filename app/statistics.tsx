@@ -7,6 +7,8 @@ import { analyticsRepository, type AnalyticsOverview, type DeliveryTrend, type P
 import { activityRepository } from '@/src/db/activity-repository';
 import type { ActivityEntry } from '@/src/types/project';
 import { sprintRepository } from '@/src/db/sprint-repository';
+import { planningRepository } from '@/src/db/planning-repository';
+import type { ResourceCapacitySummary, SprintSnapshot } from '@/src/types/project';
 import { formatDate } from '@/src/lib/dates';
 import type { Sprint } from '@/src/types/project';
 
@@ -25,6 +27,8 @@ export default function Statistics() {
   const [overview, setOverview] = useState<AnalyticsOverview | null>(null);
   const [statuses, setStatuses] = useState<ProjectStatusCount[]>([]);
   const [resources, setResources] = useState<ResourceAllocation[]>([]);
+  const [capacity, setCapacity] = useState<ResourceCapacitySummary[]>([]);
+  const [histories, setHistories] = useState<Record<string, SprintSnapshot[]>>({});
   const [trend, setTrend] = useState<DeliveryTrend | null>(null);
   const [activity, setActivity] = useState<ActivityEntry[]>([]);
   const [sprints, setSprints] = useState<Sprint[]>([]);
@@ -34,9 +38,10 @@ export default function Statistics() {
   const load = useCallback(async () => {
     setLoading(true); setError(null);
     try {
-      const [summary, statusRows, resourceRows, sprintRows, deliveryTrend, activityRows] = await Promise.all([analyticsRepository.overview(), analyticsRepository.projectStatuses(), analyticsRepository.resourceAllocations(), sprintRepository.list(), analyticsRepository.deliveryTrend(), activityRepository.list(undefined, 8)]);
+      const [summary, statusRows, resourceRows, sprintRows, deliveryTrend, activityRows, capacityRows] = await Promise.all([analyticsRepository.overview(), analyticsRepository.projectStatuses(), analyticsRepository.resourceAllocations(), sprintRepository.list(), analyticsRepository.deliveryTrend(), activityRepository.list(undefined, 8), planningRepository.capacitySummary()]);
       const progress = await Promise.all(sprintRows.map(async (sprint) => [sprint.id, await sprintRepository.summary(sprint.id)] as const));
-      setOverview(summary); setStatuses(statusRows); setResources(resourceRows); setSprints(sprintRows); setTrend(deliveryTrend); setActivity(activityRows);
+      const historyRows = await Promise.all(sprintRows.map(async (sprint) => [sprint.id, await planningRepository.sprintHistory(sprint.id)] as const));
+      setOverview(summary); setStatuses(statusRows); setResources(resourceRows); setSprints(sprintRows); setTrend(deliveryTrend); setActivity(activityRows); setCapacity(capacityRows); setHistories(Object.fromEntries(historyRows));
       setSprintProgress(Object.fromEntries(progress.map(([id, value]) => [id, { total: value.total, completed: value.completed }])));
     } catch { setError('Statistics could not be loaded. Your local project records have not been changed.'); }
     finally { setLoading(false); }
@@ -67,6 +72,11 @@ export default function Statistics() {
         {statuses.length ? statuses.map((item) => <View key={item.status} style={{ gap: 5 }}><View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><Text style={{ color: c.text, fontSize: 12 }}>{item.status}</Text><Text style={{ color: c.text, fontWeight: '800', fontSize: 12 }}>{item.count}</Text></View><View style={{ height: 8, borderRadius: 20, backgroundColor: c.tint, overflow: 'hidden' }}><View style={{ height: '100%', width: `${item.count / maxStatus * 100}%`, backgroundColor: item.status === 'Completed' ? c.success : item.status === 'At Risk' ? c.warning : c.primary, borderRadius: 20 }} /></View></View>) : <Text style={{ color: c.muted }}>No projects to report yet.</Text>}
       </Card>
       <Card>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><ListPlus color={c.primary} size={19} /><Text style={{ color: c.text, fontSize: 17, fontWeight: '800' }}>Capacity & workload</Text></View>
+        {capacity.length ? capacity.map((item) => <View key={item.resourceName} style={{ gap: 4 }}><View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><Text style={{ color: c.text, fontWeight: '700', fontSize: 12 }}>{item.resourceName}</Text><Text style={{ color: item.overAllocated ? c.danger : c.primary, fontWeight: '800', fontSize: 12 }}>{Math.round(item.utilisationPercent)}%</Text></View><View style={{ height: 8, backgroundColor: c.tint, borderRadius: 20, overflow: 'hidden' }}><View style={{ height: '100%', width: `${Math.min(100,item.utilisationPercent)}%`, backgroundColor: item.overAllocated ? c.danger : c.success }} /></View><Text style={{ color: c.muted, fontSize: 11 }}>{item.allocatedHours.toFixed(1)} / {item.weeklyCapacityHours.toFixed(1)} h weekly · {item.taskCount} open tasks{item.overAllocated ? ' · OVER CAPACITY' : ''}</Text></View>) : <Text style={{ color: c.muted, fontSize: 12 }}>Add resource profiles in More → Resource capacity to enable workload comparisons.</Text>}
+        <Text style={{ color: c.muted, fontSize: 11 }}>Seven-day planning estimate based on task dates and recorded allocations, not a timesheet.</Text>
+      </Card>
+      <Card>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Clock3 color={c.primary} size={19} /><Text style={{ color: c.text, fontSize: 17, fontWeight: '800' }}>Recorded resource allocation</Text></View>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><Text style={{ color: c.muted }}>Planned task hours</Text><Text style={{ color: c.text, fontWeight: '800' }}>{overview.plannedHours.toFixed(1)} h</Text></View>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><Text style={{ color: c.muted }}>Allocated resource hours</Text><Text style={{ color: c.text, fontWeight: '800' }}>{overview.allocatedHours.toFixed(1)} h</Text></View>
@@ -84,7 +94,7 @@ export default function Statistics() {
     </Card> : null}
     <Card>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><CalendarDays color={c.primary} size={19} /><Text style={{ color: c.text, fontSize: 17, fontWeight: '800' }}>Sprint overview</Text></View>
-      {sprints.length ? sprints.slice(0, 5).map((sprint) => { const progress = sprintProgress[sprint.id] ?? { total: 0, completed: 0 }; const pct = progress.total ? Math.round(progress.completed / progress.total * 100) : 0; return <View key={sprint.id} style={{ gap: 5 }}><Text style={{ color: c.text, fontWeight: '700' }}>{sprint.name}</Text><Text style={{ color: c.muted, fontSize: 11 }}>{sprint.status} · {formatDate(sprint.startDate)} – {formatDate(sprint.endDate)}</Text><View style={{ height: 7, borderRadius: 20, backgroundColor: c.tint, overflow: 'hidden' }}><View style={{ height: '100%', width: `${pct}%`, backgroundColor: c.primary }} /></View><Text style={{ color: c.muted, fontSize: 11 }}>{progress.completed}/{progress.total} tasks complete</Text></View>; }) : <Text style={{ color: c.muted }}>No sprints created yet.</Text>}
+      {sprints.length ? sprints.slice(0, 5).map((sprint) => { const progress = sprintProgress[sprint.id] ?? { total: 0, completed: 0 }; const pct = progress.total ? Math.round(progress.completed / progress.total * 100) : 0; return <View key={sprint.id} style={{ gap: 5 }}><Text style={{ color: c.text, fontWeight: '700' }}>{sprint.name}</Text><Text style={{ color: c.muted, fontSize: 11 }}>{sprint.status} · {formatDate(sprint.startDate)} – {formatDate(sprint.endDate)}</Text><View style={{ height: 7, borderRadius: 20, backgroundColor: c.tint, overflow: 'hidden' }}><View style={{ height: '100%', width: `${pct}%`, backgroundColor: c.primary }} /></View><Text style={{ color: c.muted, fontSize: 11 }}>{progress.completed}/{progress.total} tasks complete</Text>{(histories[sprint.id] ?? []).length > 1 ? <Text style={{ color: c.primary, fontSize: 11 }}>Progress snapshots recorded: {(histories[sprint.id] ?? []).length} days</Text> : <Text style={{ color: c.muted, fontSize: 10 }}>Daily history begins as sprint details are viewed on each day.</Text>}</View>; }) : <Text style={{ color: c.muted }}>No sprints created yet.</Text>}
       <Button title="Manage sprints" variant="secondary" onPress={() => router.push("/sprints")} icon={<ArrowRight color={c.primary} size={17} />} />
     </Card>
     <Card>
