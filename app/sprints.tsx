@@ -4,6 +4,7 @@ import { useFocusEffect } from 'expo-router';
 import { CalendarDays, CheckCircle2, Circle, Plus } from 'lucide-react-native';
 import { Button, Card, Field, Segmented, useTheme } from '@/components/ui';
 import { sprintRepository } from '@/src/db/sprint-repository';
+import { planningRepository } from '@/src/db/planning-repository';
 import { taskRepository } from '@/src/db/task-repository';
 import { addDays, formatDate, todayKey } from '@/src/lib/dates';
 import { useProjectStore } from '@/src/stores/project-store';
@@ -40,7 +41,7 @@ export default function Sprints() {
       if (selection.current !== request) return;
       const current = await sprintRepository.get(sprintId);
       const [nextAssigned, nextTasks] = current
-        ? await Promise.all([sprintRepository.listTasks(sprintId), taskRepository.list(current.projectId)])
+        ? await Promise.all([sprintRepository.listTasks(sprintId), taskRepository.list(current.projectId), planningRepository.recordSprintSnapshot(sprintId)])
         : [[], []];
       if (selection.current !== request) return;
       if (!current) selection.current = null;
